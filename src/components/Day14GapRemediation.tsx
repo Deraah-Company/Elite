@@ -1,7 +1,12 @@
 import { useState } from 'react'
-import { AlertTriangle, CheckCircle2, Plus, Trash2, Wrench } from 'lucide-react'
-import { GAP_AREAS_21, PRACTICAL_LEVEL_META } from '../data/curriculum15'
-import type { OnboardingProgram15, SeparatedMetrics, TrainingGap } from '../data/types'
+import { AlertTriangle, CheckCircle2, HeartHandshake, Plus, Trash2, Wrench } from 'lucide-react'
+import {
+  BEHAVIORAL_CRITERIA_8,
+  GAP_AREAS_21,
+  GAP_CATEGORY_META,
+  PRACTICAL_LEVEL_META,
+} from '../data/curriculum15'
+import type { GapCategory, OnboardingProgram15, SeparatedMetrics, TrainingGap } from '../data/types'
 
 interface Props {
   program: OnboardingProgram15
@@ -20,6 +25,7 @@ export function Day14GapRemediation({
   onDeleteGap,
   onUpdateTrial,
 }: Props) {
+  const [selectedCategory, setSelectedCategory] = useState<GapCategory>('sales')
   const [selectedArea, setSelectedArea] = useState(GAP_AREAS_21[0])
   const [description, setDescription] = useState('')
   const [requiredActivity, setRequiredActivity] = useState('')
@@ -32,6 +38,7 @@ export function Day14GapRemediation({
     if (!description.trim()) return
     const gap: TrainingGap = {
       id: `GAP-${Date.now().toString().slice(-5)}`,
+      category: selectedCategory,
       area: selectedArea,
       description: description.trim(),
       reason: 'مرصود من مراجعة الأيام 1 – 13 في اليوم الرابع عشر',
@@ -39,7 +46,7 @@ export function Day14GapRemediation({
       beforeLevel,
       requiredActivity: requiredActivity.trim() || 'إعادة شرح مركزة ومراجعة المصادر المعتمدة',
       practicalApplication: practicalApp.trim() || 'تمثيل دور وتطبيق ميداني عملي على المحور المحدد',
-      targetOutcome: 'تحقيق مستوى 3 فأكثر قبل دخول التقييم النهائي في اليوم 15',
+      targetOutcome: 'تحقيق تحسن ملموس وإغلاق الفجوة قبل دخول التقييم النهائي في اليوم 15',
       targetDate: new Date().toISOString().slice(0, 10),
       responsible: program.eliteName,
       afterLevel: null,
@@ -77,21 +84,75 @@ export function Day14GapRemediation({
             لم تُرصد مهارات بمستوى (1 أو 2) في تقييمات الأيام 1–13 حتى الآن؛ يمكنك إضافة أي محور يحتاج إلى تعزيز إضافي أدناه.
           </div>
         )}
+
+        {/* Behavioral Weaknesses Summary from Days 1-13 (Section 7) */}
+        {(metrics.behavioral.improvementCriteria.length > 0 || metrics.behavioral.alerts.length > 0) && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed #d97706' }}>
+            <div style={{ fontWeight: 900, fontSize: 13.5, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+              <HeartHandshake size={15} /> الفجوات والملاحظات السلوكية والمهنية المرصودة خلال الأيام 1 – 13:
+            </div>
+            <div className="issue-pills">
+              {metrics.behavioral.improvementCriteria.map((c) => (
+                <span key={c.id} className="issue-pill">
+                  سلوكي: {c.title} (المتوسط {c.avg}/5)
+                </span>
+              ))}
+              {metrics.behavioral.alerts.slice(0, 3).map((al) => (
+                <span key={al.id} className="issue-pill warn">
+                  {al.message}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 21 Official Competency Areas Picker + Add Gap Form */}
+      {/* 5 Gap Categories + 21 Official Areas + 8 Behavioral Criteria */}
       <form className="box" style={{ background: '#fff' }} onSubmit={submitGap}>
         <div className="h3" style={{ margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Wrench size={20} color="var(--magenta)" /> تحديد المحاور التي تحتاج إلى مراجعة (21 محورًا معتمدًا)
+          <Wrench size={20} color="var(--magenta)" /> خطة معالجة الفجوات (معرفية · بيعية · تشغيلية · رقابية · سلوكية ومهنية)
         </div>
-        <div className="row" style={{ gap: 6, margin: '10px 0 14px' }}>
-          {GAP_AREAS_21.map((area) => {
+
+        {/* 5 Gap Categories Filter */}
+        <div className="row" style={{ gap: 6, margin: '8px 0 10px' }}>
+          {(Object.keys(GAP_CATEGORY_META) as GapCategory[]).map((cat) => {
+            const on = selectedCategory === cat
+            return (
+              <button
+                key={cat}
+                type="button"
+                className={`chip ${on ? GAP_CATEGORY_META[cat].chipClass : ''}`}
+                style={{
+                  cursor: 'pointer',
+                  padding: '5px 11px',
+                  border: on ? '2px solid var(--ink)' : '1px solid var(--line)',
+                }}
+                onClick={() => {
+                  setSelectedCategory(cat)
+                  if (cat === 'behavioral') {
+                    setSelectedArea(BEHAVIORAL_CRITERIA_8[0].title.replace(/^\d+\.\s*/, ''))
+                  } else {
+                    setSelectedArea(GAP_AREAS_21[0])
+                  }
+                }}
+              >
+                {GAP_CATEGORY_META[cat].label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="row" style={{ gap: 6, margin: '8px 0 14px' }}>
+          {(selectedCategory === 'behavioral'
+            ? BEHAVIORAL_CRITERIA_8.map((c) => c.title.replace(/^\d+\.\s*/, ''))
+            : GAP_AREAS_21
+          ).map((area) => {
             const on = selectedArea === area
             return (
               <button
                 key={area}
                 type="button"
-                className={`chip ${on ? 'm' : ''}`}
+                className={`chip ${on ? (selectedCategory === 'behavioral' ? 'p' : 'm') : ''}`}
                 style={{
                   cursor: 'pointer',
                   padding: '5px 10px',
@@ -177,6 +238,11 @@ export function Day14GapRemediation({
           >
             <div className="row between">
               <div className="row" style={{ gap: 8 }}>
+                {g.category && (
+                  <span className={`chip ${GAP_CATEGORY_META[g.category].chipClass}`}>
+                    {GAP_CATEGORY_META[g.category].label}
+                  </span>
+                )}
                 <span className="chip m">{g.area}</span>
                 <span className={`chip ${g.status === 'resolved' ? 'g' : g.status === 'in_progress' ? 'y' : 'r'}`}>
                   {g.status === 'resolved' ? 'تمت المعالجة ✓' : g.status === 'in_progress' ? 'قيد المعالجة' : 'مفتوحة'}

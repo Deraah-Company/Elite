@@ -75,6 +75,10 @@ export function Day15FinalExams({
   )
   const [pNotes, setPNotes] = useState(existingPractical?.notes || '')
   const [pGapsText, setPGapsText] = useState(existingPractical?.gapsToFix.join('، ') || '')
+  const [pBehResp, setPBehResp] = useState<'high' | 'moderate' | 'needs_followup'>(
+    existingPractical?.behavioralResponsiveness || 'high'
+  )
+  const [pBehNotes, setPBehNotes] = useState(existingPractical?.behavioralSupervisorNotes || '')
   const [editWeights, setEditWeights] = useState(false)
 
   useEffect(() => {
@@ -91,6 +95,8 @@ export function Day15FinalExams({
     setPAxes(ep?.axisScores || buildDefaultPracticalAxes())
     setPNotes(ep?.notes || '')
     setPGapsText(ep?.gapsToFix.join('، ') || '')
+    setPBehResp(ep?.behavioralResponsiveness || 'high')
+    setPBehNotes(ep?.behavioralSupervisorNotes || '')
   }, [program.id, attempt, program.theoryExamAttempt1, program.theoryExamAttempt2, program.practicalExamAttempt1, program.practicalExamAttempt2, program.supervisorName])
 
   const totalWeight = PRACTICAL_EXAM_AXES.reduce((s, ax) => s + (Number(pAxes[ax.id]?.weight) || 0), 0)
@@ -134,6 +140,8 @@ export function Day15FinalExams({
       totalScore: livePracticalScore,
       gapsToFix: gaps,
       notes: pNotes.trim(),
+      behavioralResponsiveness: pBehResp,
+      behavioralSupervisorNotes: pBehNotes.trim(),
       passed: livePracticalScore >= PASS_MARK,
     })
   }
@@ -426,6 +434,46 @@ export function Day15FinalExams({
                 value={pNotes}
                 onChange={(e) => setPNotes(e.target.value)}
               />
+            </div>
+          </div>
+
+          {/* Section 8: Behavioral Summary inside Final Practical Evaluation (No separate pass threshold!) */}
+          <div style={{ marginTop: 12, padding: 12, borderRadius: 14, background: '#faf8ff', border: '1.5px solid #c4b5fd' }}>
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <b style={{ color: '#5b21b6', fontSize: 14 }}>ملخص التقييم السلوكي والمهني (للمراجعة الختامية – دون حد رسوب آلي منفصل)</b>
+              <span className="chip p">
+                متوسط الفترة السلوكي: <b>{metrics.behavioral.periodAveragePct != null ? `${metrics.behavioral.periodAveragePct}%` : 'لم يتم التقييم'}</b>
+              </span>
+            </div>
+            <div className="mini muted" style={{ marginBottom: 8 }}>
+              نقاط القوة السلوكية: <b>{metrics.behavioral.highestCriteria.map((c) => c.title).join('، ') || '—'}</b> ·
+              تحتاج تحسين: <b>{metrics.behavioral.improvementCriteria.map((c) => c.title).join('، ') || 'لا يوجد'}</b> ·
+              ملاحظات مفتوحة: <b>{metrics.behavioral.openNotesCount}</b>
+            </div>
+            <div className="grid g2" style={{ gap: 8 }}>
+              <div>
+                <label className="f" style={{ marginTop: 0, fontSize: 12 }}>مدى استجابة البائع للتوجيهات السلوكية</label>
+                <select
+                  className="input sm"
+                  disabled={!canEditPractical}
+                  value={pBehResp}
+                  onChange={(e) => setPBehResp(e.target.value as 'high' | 'moderate' | 'needs_followup')}
+                >
+                  <option value="high">استجابة عالية وتطور واضح</option>
+                  <option value="moderate">استجابة متوسطة</option>
+                  <option value="needs_followup">تحتاج متابعة خلال فترة التجربة</option>
+                </select>
+              </div>
+              <div>
+                <label className="f" style={{ marginTop: 0, fontSize: 12 }}>توصيات مشرف المبيعات السلوكية لفترة التجربة</label>
+                <input
+                  className="input sm"
+                  disabled={!canEditPractical}
+                  placeholder="توصية المشرف لمتابعة السلوك المهني بعد التأهيل..."
+                  value={pBehNotes}
+                  onChange={(e) => setPBehNotes(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, FileText, Printer, X } from 'lucide-react'
 import {
+  BEHAVIORAL_CRITERIA_8,
   CURRICULUM_15,
   MENTOR_INCENTIVE_SAR,
   SKILL_CATEGORY_LABELS,
@@ -45,6 +46,8 @@ export function ReportsModal15({ program, metrics, initialTab = 'final_comprehen
         practicalAttempt1: program.practicalExamAttempt1?.score ?? null,
         theoryAttempt2: program.theoryExamAttempt2?.score ?? null,
         practicalAttempt2: program.practicalExamAttempt2?.score ?? null,
+        behavioralAveragePct: metrics.behavioral.periodAveragePct,
+        behavioralOpenNotes: metrics.behavioral.openNotesCount,
         incentiveStatus: INCENTIVE_STATUS_META[metrics.incentiveStatus].label,
       },
     }
@@ -163,6 +166,17 @@ export function ReportsModal15({ program, metrics, initialTab = 'final_comprehen
                   <div>
                     <b>مؤشرات الممارسة اليوم:</b> عملاء مخدومون ({dayEval.practiceMetrics.customersServed}) · بيع مشترك ({dayEval.practiceMetrics.coSales}) · بيع مستقل ({dayEval.practiceMetrics.soloSales}) · فواتير ({dayEval.practiceMetrics.invoicesIssued})
                   </div>
+                  {dayEval.behavioral && (
+                    <div style={{ marginTop: 8, padding: 10, borderRadius: 12, background: '#faf8ff', border: '1px solid #e9d5ff' }}>
+                      <b style={{ color: '#5b21b6' }}>
+                        التقييم السلوكي والمهني لليوم {reportDay}:{' '}
+                        {dayEval.behavioral.dailyScorePct != null ? `${dayEval.behavioral.dailyScorePct}%` : 'لم يتم التقييم'}
+                      </b>
+                      {dayEval.behavioral.positiveBehaviors && <div>سلوكيات إيجابية: {dayEval.behavioral.positiveBehaviors}</div>}
+                      {dayEval.behavioral.observedSituation && <div>موقف مرصود: {dayEval.behavioral.observedSituation}</div>}
+                      {dayEval.behavioral.correctiveAction && <div>الإجراء التصحيحي: {dayEval.behavioral.correctiveAction}</div>}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="muted mini">لم يُسجّل تقييم نهاية اليوم {reportDay} بعد.</div>
@@ -200,6 +214,19 @@ export function ReportsModal15({ program, metrics, initialTab = 'final_comprehen
                 </div>
               ))}
               {metrics.openGapsCount === 0 && <div className="mini muted">لا توجد فجوات مفتوحة حاليًا.</div>}
+            </div>
+
+            <div className="box" style={{ background: '#faf8ff', borderColor: '#c4b5fd' }}>
+              <div style={{ fontWeight: 900, marginBottom: 6, color: '#5b21b6' }}>
+                ملخص التقييم السلوكي والمهني ({metrics.behavioral.periodAveragePct != null ? `المتوسط: ${metrics.behavioral.periodAveragePct}%` : 'لم يتم التقييم'})
+              </div>
+              <div className="mini">
+                <b>نقاط القوة السلوكية:</b> {metrics.behavioral.highestCriteria.map((c) => `${c.title} (${c.avg}/5)`).join(' · ') || '—'}
+                <br />
+                <b>معايير تحتاج تحسين:</b> {metrics.behavioral.improvementCriteria.map((c) => `${c.title} (${c.avg}/5)`).join(' · ') || 'لا يوجد'}
+                <br />
+                <b>الملاحظات السلوكية:</b> {metrics.behavioral.openNotesCount} مفتوحة · {metrics.behavioral.resolvedNotesCount} معالجة
+              </div>
             </div>
 
             <div className="box" style={{ background: '#fff' }}>
@@ -278,6 +305,66 @@ export function ReportsModal15({ program, metrics, initialTab = 'final_comprehen
                     </div>
                   )
                 })}
+              </div>
+            </div>
+
+            {/* Section 10: Independent Behavioral & Professional Assessment Axis in Final Report */}
+            <div className="box" style={{ background: '#faf8ff', borderColor: '#7c3aed', borderWidth: 2 }}>
+              <div className="row between" style={{ marginBottom: 8 }}>
+                <div style={{ fontWeight: 900, fontSize: 15.5, color: '#5b21b6' }}>
+                  محور التقييم السلوكي والمهني (محور مستقل داعم للمتابعة خلال فترة التجربة)
+                </div>
+                <span className="chip p" style={{ fontSize: 13 }}>
+                  المتوسط السلوكي: <b>{metrics.behavioral.periodAveragePct != null ? `${metrics.behavioral.periodAveragePct}%` : 'لم يتم التقييم'}</b> ({metrics.behavioral.evaluatedDaysCount} يومًا مقيّمًا)
+                </span>
+              </div>
+
+              {/* Per-Criterion Individual Scores (all 8 criteria) */}
+              <div className="grid g4" style={{ gap: 7, marginBottom: 10 }}>
+                {BEHAVIORAL_CRITERIA_8.map((c) => {
+                  const st = metrics.behavioral.perCriterion[c.id]
+                  return (
+                    <div key={c.id} className="cert-cell" style={{ background: '#fff' }}>
+                      <span>{c.title.replace(/^\d+\.\s*/, '')}</span>
+                      <b style={{ color: st.avg == null ? '#64748b' : st.avg >= 4 ? '#059669' : st.avg >= 3 ? '#d97706' : '#dc2626' }}>
+                        {st.avg != null ? `${st.avg}/5 (${st.pct}%)` : 'لم يُلاحظ'}
+                      </b>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Evolution & Trend Summary */}
+              <div className="mini" style={{ marginBottom: 8 }}>
+                <b>مستوى تطور السلوك المهني عبر الأيام:</b>{' '}
+                {metrics.behavioral.trendPoints.length >= 2
+                  ? `بدأ من ${metrics.behavioral.trendPoints[0].scorePct}% (${metrics.behavioral.trendPoints[0].label}) ووصل إلى ${metrics.behavioral.trendPoints[metrics.behavioral.trendPoints.length - 1].scorePct}% (${metrics.behavioral.trendPoints[metrics.behavioral.trendPoints.length - 1].label}).`
+                  : metrics.behavioral.trendPoints.length === 1
+                    ? `تم تقييم يوم واحد بنسبة ${metrics.behavioral.trendPoints[0].scorePct}%.`
+                    : 'لم يتم التقييم السلوكي بعد.'}
+              </div>
+
+              {/* Recorded Notes & Corrective Actions */}
+              {metrics.behavioral.historyEntries.some((h) => h.entry.observedSituation.trim() || h.entry.correctiveAction.trim()) && (
+                <div style={{ background: '#fff', borderRadius: 12, padding: 10, border: '1px solid #e9d5ff', marginBottom: 8 }}>
+                  <b className="mini" style={{ color: '#5b21b6' }}>الملاحظات السلوكية والإجراءات التصحيحية ومدى التحسن:</b>
+                  {metrics.behavioral.historyEntries
+                    .filter((h) => h.entry.observedSituation.trim() || h.entry.correctiveAction.trim())
+                    .map((h) => (
+                      <div key={h.key} className="mini" style={{ padding: '5px 0', borderBottom: '1px dashed var(--line)' }}>
+                        <b>{h.isAdditional ? `يوم إضافي ${h.day}` : `اليوم ${h.day}`}:</b> {h.entry.observedSituation} — <b>التصحيح:</b> {h.entry.correctiveAction}{' '}
+                        {h.entry.followUpNote && <span style={{ color: '#065f46' }}>({h.entry.followUpNote})</span>}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {/* Supervisor Probation Recommendations */}
+              <div className="mini">
+                <b>مدى التحسن والاستجابة وتوصيات مشرف المبيعات للمتابعة خلال فترة التجربة:</b>{' '}
+                {metrics.effectivePractical?.behavioralSupervisorNotes ||
+                  program.supervisorVisits[0]?.behavioralSupervisorNotes ||
+                  'الاستمرار في متابعة المؤشرات السلوكية الإيجابية وتعزيز المبادرة والالتزام خلال فترة التجربة.'}
               </div>
             </div>
 

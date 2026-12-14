@@ -1,6 +1,9 @@
 import { CURRICULUM_15, DEFAULT_ADDITIONAL_WEEK_SCHEDULE, PRACTICAL_EXAM_AXES } from './curriculum15'
-import { computeWeightedPracticalScore } from './scoring'
+import { computeDailyBehavioralScore, computeWeightedPracticalScore } from './scoring'
 import type {
+  BehavioralAssessmentEntry,
+  BehavioralCriterionId,
+  BehavioralRating,
   EliteMentor,
   LegacySixDayRecord,
   NewSeller,
@@ -236,6 +239,37 @@ function markAcademyUpTo(upToDay: number): Record<string, boolean> {
   return rec
 }
 
+function makeBehavioral(
+  baseScore: 1 | 2 | 3 | 4 | 5,
+  overrides?: Partial<Record<BehavioralCriterionId, BehavioralRating>>,
+  meta?: Partial<Omit<BehavioralAssessmentEntry, 'ratings' | 'dailyScorePct'>>
+): BehavioralAssessmentEntry {
+  const ratings: Record<BehavioralCriterionId, BehavioralRating> = {
+    respect_others: baseScore,
+    accept_feedback: baseScore,
+    learning_drive: baseScore,
+    initiative_positivity: baseScore,
+    teamwork: baseScore,
+    accountability: baseScore,
+    emotional_control: baseScore,
+    professionalism: baseScore,
+    ...overrides,
+  }
+  const calc = computeDailyBehavioralScore(ratings)
+  return {
+    ratings,
+    dailyScorePct: calc.scorePct,
+    positiveBehaviors: meta?.positiveBehaviors ?? 'تعامل محترم وهادئ مع العملاء وزملاء المعرض وتفاعل إيجابي مع التوجيه.',
+    needsImprovementBehaviors: meta?.needsImprovementBehaviors ?? '',
+    observedSituation: meta?.observedSituation ?? '',
+    correctiveAction: meta?.correctiveAction ?? '',
+    expectedBehavior: meta?.expectedBehavior ?? 'الاستمرار بنفس المستوى المهني وزيادة المبادرة اليومية.',
+    additionalNotes: meta?.additionalNotes ?? '',
+    resolutionStatus: meta?.resolutionStatus ?? (calc.lowCriteriaIds.length > 0 ? 'open' : 'none'),
+    followUpNote: meta?.followUpNote ?? '',
+  }
+}
+
 function makeEval(
   day: number,
   author: string,
@@ -249,6 +283,7 @@ function makeEval(
     coSales?: number
     soloSales?: number
     invoices?: number
+    behavioral?: BehavioralAssessmentEntry
   }
 ): SavedDailyEval15 {
   const def = CURRICULUM_15.find((d) => d.day === day)!
@@ -257,6 +292,7 @@ function makeEval(
     practicalSkills[sk.id] = opts?.notApplicableFirstSkill && idx === 0 ? 'not_applicable' : level
   })
 
+  const defaultBehScore = (Math.min(5, level + 1)) as 2 | 3 | 4 | 5
   return {
     day,
     savedAt: opts?.date || `2026-12-${String(Math.min(14, day)).padStart(2, '0')} 21:30`,
@@ -282,9 +318,8 @@ function makeEval(
       discovery: day >= 3 ? level : 'not_applicable',
       presentation: day >= 2 ? level : 'not_applicable',
       objections: day >= 7 ? level : 'not_applicable',
-      initiative: level,
-      feedbackAcceptance: Math.min(4, level + 1) as 1 | 2 | 3 | 4,
     },
+    behavioral: opts?.behavioral || makeBehavioral(defaultBehScore),
     practiceMetrics: {
       customersServed: opts?.customersServed ?? 5,
       coSales: opts?.coSales ?? 2,
@@ -346,11 +381,37 @@ export function buildInitialPrograms15(): OnboardingProgram15[] {
 
   const p1Evals: Record<number, SavedDailyEval15> = {}
   for (let d = 1; d <= 13; d++) {
-    const lvl: 1 | 2 | 3 | 4 = d === 7 || d === 9 ? 2 : d === 13 ? 3 : d <= 6 ? 3 : 3
+    const lvl: 1 | 2 | 3 | 4 = d === 7 || d === 9 ? 2 : d === 13 ? 3 : 3
+    let beh: BehavioralAssessmentEntry
+    if (d === 7 || d === 8) {
+      // Demonstrates consecutive <= 2 on initiative_positivity triggering early-warning alert!
+      beh = makeBehavioral(
+        4,
+        {
+          initiative_positivity: 2,
+          emotional_control: d === 7 ? 2 : 3,
+          teamwork: 'not_observed',
+        },
+        {
+          positiveBehaviors: 'احترام عالٍ للعملاء والزملاء وتقبل هادئ للتوجيه.',
+          needsImprovementBehaviors: 'تردد في المبادرة باستقبال العملاء أثناء أوقات الذروة والاعتماد على توجيه النخبة.',
+          observedSituation: `في اليوم ${d} انتظر توجيه بائع النخبة ثلاث مرات قبل التوجه لاستقبال عملاء جدد.`,
+          correctiveAction: 'تم الاتفاق مع البائع على المبادرة بالترحيب خلال أول 10 ثوانٍ من دخول العميل ومراجعة الأداء نهاية الوردية.',
+          expectedBehavior: 'المبادرة التلقائية باستقبال العملاء وتنظيم منطقة التسترات دون انتظار توجيه.',
+          resolutionStatus: d === 7 ? 'resolved' : 'open',
+          followUpNote: d === 7 ? 'تحسن ملحوظ في التحكم بالانفعالات خلال اليوم التالي.' : '',
+        }
+      )
+    } else if (d >= 11) {
+      beh = makeBehavioral(4, { respect_others: 5, learning_drive: 5, accept_feedback: 5, initiative_positivity: 4 })
+    } else {
+      beh = makeBehavioral(4, { respect_others: 5, learning_drive: 4 })
+    }
     p1Evals[d] = makeEval(d, 'عمر عبدالله الغامدي', lvl, {
-      notApplicableFirstSkill: d === 10, // demonstrates "لم تتح فرصة للتقييم" NOT counted as 0!
+      notApplicableFirstSkill: d === 10,
       strengths: d === 2 ? 'وصف مميز للهرم العطري وتركيزات العطور' : undefined,
       devPoint: d === 7 ? 'التعامل مع اعتراض السعر وإغلاق البيع بثقة' : d === 9 ? 'السرعة في شاشة المعارض وإضافة مكافآتي' : undefined,
+      behavioral: beh,
     })
   }
 
@@ -411,6 +472,7 @@ export function buildInitialPrograms15(): OnboardingProgram15[] {
       gaps: [
         {
           id: 'G-101',
+          category: 'sales',
           area: 'التعامل مع الاعتراضات',
           description: 'تردد عند اعتراض العميل على السعر وعدم تحويل الخصائص إلى فوائد.',
           reason: 'ظهر في تقييم اليوم 7 والتطبيق الميداني الشامل في اليوم 13.',
@@ -427,6 +489,7 @@ export function buildInitialPrograms15(): OnboardingProgram15[] {
         },
         {
           id: 'G-102',
+          category: 'operational',
           area: 'مكافآتي والفواتير',
           description: 'نسيان البحث عن رقم جوال العميل في مكافآتي قبل إصدار الفاتورة.',
           reason: 'لوحظ مرتين في اليوم 9 واليوم 13.',
@@ -440,6 +503,23 @@ export function buildInitialPrograms15(): OnboardingProgram15[] {
           afterLevel: null,
           status: 'open',
           notes: '',
+        },
+        {
+          id: 'G-103',
+          category: 'behavioral',
+          area: 'المبادرة والإيجابية',
+          description: 'الاعتماد على توجيه بائع النخبة قبل التوجه لاستقبال العملاء الجدد في أوقات الذروة.',
+          reason: 'تكرار درجة 2 في التقييم السلوكي خلال اليومين 7 و 8.',
+          source: 'daily_eval',
+          beforeLevel: 2,
+          requiredActivity: 'تحديد قاعدة المبادرة خلال أول 10 ثوانٍ ومراجعة التقدم نهاية كل وردية.',
+          practicalApplication: 'استقبال 6 عملاء متتاليين بمبادرة ذاتية كاملة دون إشارة من بائع النخبة.',
+          targetOutcome: 'تحقيق درجة 4 فأكثر باستقرار في معيار المبادرة والإيجابية.',
+          targetDate: '2026-12-14',
+          responsible: 'عمر عبدالله الغامدي',
+          afterLevel: 4,
+          status: 'in_progress',
+          notes: 'تحسن واضح في الأيام 11–13، قيد التحقق النهائي في اليوم 14.',
         },
       ],
       theoryExamAttempt1: null,
@@ -677,6 +757,13 @@ export function buildInitialPrograms15(): OnboardingProgram15[] {
           ...d,
           completed: idx < 2,
           notes: idx === 0 ? 'تم تحليل نتيجة العملي الأول وبناء الخطة الفردية.' : idx === 1 ? 'تنفيذ 4 تمثيلات أدوار مركزة على الإغلاق.' : '',
+          behavioral:
+            idx < 2
+              ? makeBehavioral(4, { accept_feedback: 5, learning_drive: 5, emotional_control: idx === 0 ? 3 : 4 }, {
+                  positiveBehaviors: 'إيجابية عالية واستجابة ممتازة للتدريب المكثف خلال الأسبوع الإضافي.',
+                  expectedBehavior: 'الحفاظ على الهدوء والثقة أثناء إعادة التقييم العملي.',
+                })
+              : undefined,
         })),
       },
       theoryExamAttempt2: null,

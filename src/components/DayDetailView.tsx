@@ -489,17 +489,18 @@ export function DayDetailView({
                 program={program}
                 day={selectedDay}
                 onSave={onSaveDailyEval}
-                onCreateGapFromFeedback={(area, desc) => {
+                onCreateGapFromFeedback={(area, desc, cat, action) => {
                   onAddGap({
                     id: `GAP-D${selectedDay}-${Date.now().toString().slice(-4)}`,
+                    category: cat || 'sales',
                     area,
                     description: desc,
                     reason: `مرصود في التقييم اليومي لليوم ${selectedDay}`,
                     source: 'daily_eval',
                     beforeLevel: 2,
-                    requiredActivity: 'مراجعة وتطبيق مركز مع بائع النخبة',
+                    requiredActivity: action || 'مراجعة وتطبيق مركز مع بائع النخبة',
                     practicalApplication: 'تمثيل دور وتطبيق ميداني',
-                    targetOutcome: 'تحقيق مستوى 3 فأكثر قبل اليوم 14',
+                    targetOutcome: 'تحقيق تحسن ملموس قبل اليوم 14',
                     targetDate: new Date().toISOString().slice(0, 10),
                     responsible: program.eliteName,
                     afterLevel: null,

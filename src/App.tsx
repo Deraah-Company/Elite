@@ -515,8 +515,20 @@ export default function App() {
                                 {m.effectivePractical ? `${m.effectivePractical.score}%` : 'لم يُسجّل'}
                               </b>
                             </span>
+                            <span>
+                              السلوك:{' '}
+                              <b style={{ color: '#6d28d9' }}>
+                                {m.behavioral.periodAveragePct != null ? `${m.behavioral.periodAveragePct}%` : 'لم يُقيّم'}
+                              </b>
+                            </span>
                           </div>
                         </div>
+
+                        {m.behavioral.alerts.length > 0 && (
+                          <div className="callout" style={{ padding: '6px 10px', fontSize: 12, borderColor: '#f59e0b', background: '#fff7ed', color: '#9a3412' }}>
+                            ⚠️ <b>ملاحظة سلوكية تحتاج إلى متابعة ({m.behavioral.alerts.length})</b>
+                          </div>
+                        )}
 
                         {/* Strengths & Open Gaps */}
                         <div className={`outside-issues ${m.openGapsCount === 0 ? 'clean' : ''}`}>

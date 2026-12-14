@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Check, Eye, EyeOff, PlusCircle, Save, X } from 'lucide-react'
 import { CURRICULUM_15, PRACTICAL_LEVEL_META } from '../data/curriculum15'
+import { createEmptyBehavioralEntry } from '../data/scoring'
 import type {
+  BehavioralAssessmentEntry,
   DisciplineAnswer,
   OnboardingProgram15,
   PracticalSkillLevel,
   SavedDailyEval15,
 } from '../data/types'
+import { BehavioralAssessmentSection, validateBehavioralEntry } from './BehavioralAssessmentSection'
 
 interface Props {
   program: OnboardingProgram15
   day: number
   onSave: (day: number, evalData: SavedDailyEval15) => void
-  onCreateGapFromFeedback?: (area: string, description: string) => void
+  onCreateGapFromFeedback?: (area: string, description: string, category?: 'sales' | 'behavioral', correctiveAction?: string) => void
   onClose?: () => void
 }
 
@@ -47,9 +50,8 @@ function buildDefaultEval(day: number, author: string): SavedDailyEval15 {
       discovery: day >= 3 ? 3 : 'not_applicable',
       presentation: day >= 2 ? 3 : 'not_applicable',
       objections: day >= 7 ? 3 : 'not_applicable',
-      initiative: 3,
-      feedbackAcceptance: 3,
     },
+    behavioral: createEmptyBehavioralEntry(),
     practiceMetrics: {
       customersServed: 0,
       coSales: 0,
@@ -74,13 +76,22 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
   const def = CURRICULUM_15.find((d) => d.day === day)!
   const existing = program.dailyEvals[day]
 
-  const [form, setForm] = useState<SavedDailyEval15>(() => existing || buildDefaultEval(day, program.eliteName))
+  const [form, setForm] = useState<SavedDailyEval15>(() => ({
+    ...(existing || buildDefaultEval(day, program.eliteName)),
+    behavioral: existing?.behavioral || createEmptyBehavioralEntry(),
+  }))
   const [showAnswers, setShowAnswers] = useState(false)
   const [savedBanner, setSavedBanner] = useState('')
+  const [behError, setBehError] = useState('')
 
   useEffect(() => {
-    setForm(program.dailyEvals[day] || buildDefaultEval(day, program.eliteName))
+    const ex = program.dailyEvals[day]
+    setForm({
+      ...(ex || buildDefaultEval(day, program.eliteName)),
+      behavioral: ex?.behavioral || createEmptyBehavioralEntry(),
+    })
     setSavedBanner('')
+    setBehError('')
   }, [day, program.id, program.dailyEvals, program.eliteName])
 
   function setDiscipline(key: keyof SavedDailyEval15['discipline'], val: DisciplineAnswer) {
@@ -113,15 +124,23 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
   }
 
   function handleSave() {
+    const beh = form.behavioral || createEmptyBehavioralEntry()
+    const err = validateBehavioralEntry(beh)
+    if (err) {
+      setBehError(err)
+      return
+    }
+    setBehError('')
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
     const saved: SavedDailyEval15 = {
       ...form,
+      behavioral: beh,
       day,
       author: program.eliteName,
       savedAt: now,
     }
     onSave(day, saved)
-    setSavedBanner(`تم حفظ نموذج المتابعة اليومية لليوم ${day} بنجاح (${now})`)
+    setSavedBanner(`تم حفظ نموذج المتابعة اليومية (شامل التقييم السلوكي والمهني) لليوم ${day} بنجاح (${now})`)
   }
 
   const disciplineItems: { key: keyof SavedDailyEval15['discipline']; label: string }[] = [
@@ -132,13 +151,11 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
     { key: 'policyCompliance', label: 'التزم بالسياسات والإجراءات' },
   ]
 
-  const customerItems: { key: keyof SavedDailyEval15['customerHandling']; label: string; trainedFromDay: number }[] = [
+  const customerItems: { key: 'greeting' | 'discovery' | 'presentation' | 'objections'; label: string; trainedFromDay: number }[] = [
     { key: 'greeting', label: 'الترحيب والاستقبال', trainedFromDay: 1 },
     { key: 'discovery', label: 'استكشاف الاحتياجات', trainedFromDay: 3 },
     { key: 'presentation', label: 'تقديم المنتجات', trainedFromDay: 2 },
     { key: 'objections', label: 'التعامل مع الاعتراضات', trainedFromDay: 7 },
-    { key: 'initiative', label: 'المبادرة', trainedFromDay: 1 },
-    { key: 'feedbackAcceptance', label: 'تقبل الملاحظات والتغذية الراجعة', trainedFromDay: 1 },
   ]
 
   return (
@@ -355,11 +372,11 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
         </div>
       )}
 
-      {/* Section 4: Customer Handling */}
+      {/* Section 4: Customer Handling (no duplication with Behavioral section!) */}
       <div className="behavior-q">
         <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 4 }}>رابعًا: التعامل مع العملاء</div>
         <div className="mini muted" style={{ marginBottom: 10 }}>
-          يُقيَّم فقط ما تدرب عليه البائع بالفعل حتى اليوم {day}؛ العناصر اللاحقة يمكن إبقاء حالتها «لم تتح فرصة للتقييم».
+          يُقيَّم فقط ما تدرب عليه البائع بالفعل حتى اليوم {day}. (تجنبًا للتكرار: نُقل معيارا «المبادرة» و«تقبل التوجيهات» إلى قسم التقييم السلوكي والمهني المستقل أدناه).
         </div>
         {customerItems.map((it) => {
           const cur = form.customerHandling[it.key]
@@ -402,9 +419,25 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
         })}
       </div>
 
-      {/* Section 5: Field Practice Indicators (NOT pass/fail criteria!) */}
+      {/* Section 5: Independent Behavioral & Professional Assessment (Sections 2, 3, 4, 11) */}
+      <BehavioralAssessmentSection
+        value={form.behavioral || createEmptyBehavioralEntry()}
+        onChange={(next: BehavioralAssessmentEntry) => {
+          setForm((f) => ({ ...f, behavioral: next }))
+          setBehError('')
+          setSavedBanner('')
+        }}
+        validationError={behError}
+        onLogBehavioralGap={
+          onCreateGapFromFeedback
+            ? (title, desc, action) => onCreateGapFromFeedback(title, desc, 'behavioral', action)
+            : undefined
+        }
+      />
+
+      {/* Section 6: Field Practice Indicators (NOT pass/fail criteria!) */}
       <div className="behavior-q">
-        <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 3 }}>خامسًا: مؤشرات الممارسة الميدانية اليوم</div>
+        <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 3 }}>سادسًا: مؤشرات الممارسة الميدانية اليوم</div>
         <div className="mini muted" style={{ marginBottom: 10 }}>
           تُستخدم لقياس حجم الممارسة العملية فقط، ولا تُعتبر وحدها دليلًا على الجاهزية أو سببًا تلقائيًا للرسوب.
         </div>
@@ -439,10 +472,10 @@ export function DailyEval15Form({ program, day, onSave, onCreateGapFromFeedback,
         </div>
       </div>
 
-      {/* Section 6: Feedback */}
+      {/* Section 7: Feedback */}
       <div className="behavior-q">
         <div className="row between" style={{ marginBottom: 8 }}>
-          <div style={{ fontWeight: 900, fontSize: 15.5 }}>سادسًا: التغذية الراجعة</div>
+          <div style={{ fontWeight: 900, fontSize: 15.5 }}>سابعًا: التغذية الراجعة العامة لليوم</div>
           <label className="row mini" style={{ gap: 6, cursor: 'pointer', fontWeight: 800, color: '#b91c1c' }}>
             <input
               type="checkbox"

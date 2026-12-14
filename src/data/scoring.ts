@@ -1,11 +1,18 @@
 import {
+  BEHAVIORAL_CRITERIA_8,
   CURRICULUM_15,
+  DEFAULT_BEHAVIORAL_ALERT_CONFIG,
   PASS_MARK,
   PRACTICAL_EXAM_AXES,
   TASK_STATUS_META,
 } from './curriculum15'
 import type {
   AdditionalTrack,
+  BehavioralAlertItem,
+  BehavioralAssessmentEntry,
+  BehavioralCriterionId,
+  BehavioralMetrics,
+  BehavioralRating,
   DayCardStatus,
   IncentiveStatus,
   JourneyStatus,
@@ -74,6 +81,231 @@ export const ADDITIONAL_TRACK_LABELS: Record<AdditionalTrack, string> = {
   knowledge: 'المسار الأول: تأهيل معرفي إضافي (عدم اجتياز النظري)',
   practical: 'المسار الثاني: تأهيل عملي إضافي (عدم اجتياز العملي)',
   both: 'المسار الثالث: تأهيل معرفي وعملي إضافي (عدم اجتياز الاختبارين)',
+}
+
+/** Creates an empty behavioral assessment with NO automatic scores (all criteria = 'not_observed') */
+export function createEmptyBehavioralEntry(): BehavioralAssessmentEntry {
+  const ratings = {} as Record<BehavioralCriterionId, BehavioralRating>
+  for (const c of BEHAVIORAL_CRITERIA_8) {
+    ratings[c.id] = 'not_observed'
+  }
+  return {
+    ratings,
+    dailyScorePct: null,
+    positiveBehaviors: '',
+    needsImprovementBehaviors: '',
+    observedSituation: '',
+    correctiveAction: '',
+    expectedBehavior: '',
+    additionalNotes: '',
+    resolutionStatus: 'none',
+    followUpNote: '',
+  }
+}
+
+/**
+ * Exact Behavioral Score Formula (Section 3):
+ * dailyScorePct = achievedSum / (ratedCount * 5) * 100
+ * Excludes 'not_observed' completely. Returns null ("لم يتم التقييم") when ratedCount === 0.
+ */
+export function computeDailyBehavioralScore(ratings: Record<BehavioralCriterionId, BehavioralRating>) {
+  let achievedSum = 0
+  let ratedCount = 0
+  const lowCriteriaIds: BehavioralCriterionId[] = []
+  const score1Ids: BehavioralCriterionId[] = []
+
+  for (const c of BEHAVIORAL_CRITERIA_8) {
+    const val = ratings[c.id]
+    if (val === 'not_observed' || val == null) continue
+    achievedSum += val
+    ratedCount++
+    if (val <= 2) lowCriteriaIds.push(c.id)
+    if (val === 1) score1Ids.push(c.id)
+  }
+
+  const maxPossible = ratedCount * 5
+  const scorePct = ratedCount > 0 ? Math.round((achievedSum / maxPossible) * 100) : null
+
+  return { scorePct, ratedCount, achievedSum, maxPossible, lowCriteriaIds, score1Ids }
+}
+
+/** Computes Behavioral Index, Trend, Per-Criterion Averages, and Configurable Early-Warning Alerts */
+export function computeBehavioralMetrics(p: OnboardingProgram15): BehavioralMetrics {
+  const cfg = p.behavioralAlertConfig || DEFAULT_BEHAVIORAL_ALERT_CONFIG
+  const historyEntries: BehavioralMetrics['historyEntries'] = []
+
+  // Collect Days 1..15 chronologically
+  for (let d = 1; d <= 15; d++) {
+    const ev = p.dailyEvals[d]
+    if (!ev?.behavioral) continue
+    const calc = computeDailyBehavioralScore(ev.behavioral.ratings)
+    historyEntries.push({
+      key: `day-${d}`,
+      day: d,
+      isAdditional: false,
+      label: `ي${d}`,
+      date: ev.savedAt || '',
+      author: ev.author || p.eliteName,
+      entry: { ...ev.behavioral, dailyScorePct: calc.scorePct },
+    })
+  }
+
+  // Collect Additional Week days chronologically (Section 9)
+  if (p.additionalWeek) {
+    for (const ad of p.additionalWeek.schedule) {
+      if (!ad.behavioral) continue
+      const calc = computeDailyBehavioralScore(ad.behavioral.ratings)
+      historyEntries.push({
+        key: `add-${ad.dayNum}`,
+        day: ad.dayNum,
+        isAdditional: true,
+        label: `إض${ad.dayNum}`,
+        date: p.additionalWeek.startDate,
+        author: p.eliteName,
+        entry: { ...ad.behavioral, dailyScorePct: calc.scorePct },
+      })
+    }
+  }
+
+  const trendPoints: BehavioralMetrics['trendPoints'] = []
+  const critBuckets = {} as Record<BehavioralCriterionId, { sum: number; count: number }>
+  for (const c of BEHAVIORAL_CRITERIA_8) {
+    critBuckets[c.id] = { sum: 0, count: 0 }
+  }
+
+  let evaluatedSum = 0
+  let evaluatedDaysCount = 0
+  let openNotesCount = 0
+  let resolvedNotesCount = 0
+  const alerts: BehavioralAlertItem[] = []
+
+  // Track consecutive low scores (<= consecutiveLowMaxScore) per criterion across consecutive evaluated training days
+  const consecutiveTracker = {} as Record<BehavioralCriterionId, number>
+  for (const c of BEHAVIORAL_CRITERIA_8) consecutiveTracker[c.id] = 0
+
+  for (const item of historyEntries) {
+    const { entry, day, isAdditional, label } = item
+    const calc = computeDailyBehavioralScore(entry.ratings)
+    if (calc.scorePct !== null) {
+      evaluatedSum += calc.scorePct
+      evaluatedDaysCount++
+      trendPoints.push({ label, day, isAdditional, scorePct: calc.scorePct })
+    }
+
+    for (const c of BEHAVIORAL_CRITERIA_8) {
+      const val = entry.ratings[c.id]
+      if (val !== 'not_observed' && val != null) {
+        critBuckets[c.id].sum += val
+        critBuckets[c.id].count++
+
+        // Alert Rule 1: Score = 1 on any criterion
+        if (cfg.alertOnScore1 && val === 1) {
+          alerts.push({
+            id: `AL-S1-${item.key}-${c.id}`,
+            kind: 'score_1',
+            criterionId: c.id,
+            criterionTitle: c.title,
+            dayLabel: isAdditional ? `الأسبوع الإضافي – يوم ${day}` : `اليوم ${day}`,
+            message: `حصل على درجة (1 – غير مرضٍ) في معيار «${c.title.replace(/^\d+\.\s*/, '')}» (${isAdditional ? `يوم إضافي ${day}` : `اليوم ${day}`}).`,
+            dayRef: day,
+            isAdditional,
+          })
+        }
+
+        // Alert Rule 2: Repeated <= consecutiveLowMaxScore over consecutiveDaysThreshold consecutive days
+        if (val <= cfg.consecutiveLowMaxScore) {
+          consecutiveTracker[c.id]++
+          if (consecutiveTracker[c.id] >= cfg.consecutiveDaysThreshold) {
+            alerts.push({
+              id: `AL-CON-${item.key}-${c.id}`,
+              kind: 'consecutive_low',
+              criterionId: c.id,
+              criterionTitle: c.title,
+              dayLabel: isAdditional ? `الأسبوع الإضافي – يوم ${day}` : `اليوم ${day}`,
+              message: `تكرار درجة (${cfg.consecutiveLowMaxScore} أو أقل) في معيار «${c.title.replace(/^\d+\.\s*/, '')}» خلال ${consecutiveTracker[c.id]} أيام تدريبية متتالية.`,
+              dayRef: day,
+              isAdditional,
+            })
+          }
+        } else {
+          consecutiveTracker[c.id] = 0
+        }
+      }
+    }
+
+    // Open vs Resolved behavioral notes & Alert Rule 3
+    const hasLowOrNote =
+      calc.lowCriteriaIds.length > 0 ||
+      !!entry.needsImprovementBehaviors.trim() ||
+      !!entry.observedSituation.trim()
+    if (entry.resolutionStatus === 'open' || (entry.resolutionStatus === 'none' && calc.lowCriteriaIds.length > 0)) {
+      openNotesCount++
+      if (cfg.alertOnUnresolvedNote) {
+        alerts.push({
+          id: `AL-UNR-${item.key}`,
+          kind: 'unresolved_note',
+          dayLabel: isAdditional ? `الأسبوع الإضافي – يوم ${day}` : `اليوم ${day}`,
+          message: `ملاحظة سلوكية مفتوحة دون إغلاق (${isAdditional ? `يوم إضافي ${day}` : `اليوم ${day}`}): ${entry.observedSituation || entry.needsImprovementBehaviors || 'تحتاج متابعة الإجراء التصحيحي'}.`,
+          dayRef: day,
+          isAdditional,
+        })
+      }
+    } else if (entry.resolutionStatus === 'resolved' && hasLowOrNote) {
+      resolvedNotesCount++
+    }
+  }
+
+  // Also count behavioral gaps tracked in Day 14 / Additional Week
+  for (const g of p.gaps) {
+    if (g.category === 'behavioral') {
+      if (g.status === 'resolved') resolvedNotesCount++
+      else openNotesCount++
+    }
+  }
+
+  const perCriterion = {} as BehavioralMetrics['perCriterion']
+  const ranked: { id: BehavioralCriterionId; title: string; avg: number; pct: number }[] = []
+  for (const c of BEHAVIORAL_CRITERIA_8) {
+    const b = critBuckets[c.id]
+    if (b.count > 0) {
+      const avg = Number((b.sum / b.count).toFixed(2))
+      const pct = Math.round((avg / 5) * 100)
+      perCriterion[c.id] = { avg, pct, count: b.count }
+      ranked.push({ id: c.id, title: c.title.replace(/^\d+\.\s*/, ''), avg, pct })
+    } else {
+      perCriterion[c.id] = { avg: null, pct: null, count: 0 }
+    }
+  }
+
+  const sortedDesc = [...ranked].sort((a, b) => b.avg - a.avg)
+  const highestCriteria = sortedDesc.filter((x) => x.avg >= 4).slice(0, 3)
+  const improvementCriteria = [...ranked]
+    .filter((x) => x.avg < 3.6)
+    .sort((a, b) => a.avg - b.avg)
+    .slice(0, 3)
+
+  // Current day behavioral score (exact day if evaluated, else latest evaluated day or null)
+  const curDayEval = p.dailyEvals[p.currentDay]?.behavioral
+  const curDayCalc = curDayEval ? computeDailyBehavioralScore(curDayEval.ratings) : null
+  const currentDayScorePct =
+    curDayCalc?.scorePct ?? (trendPoints.length > 0 ? trendPoints[trendPoints.length - 1].scorePct : null)
+
+  const periodAveragePct =
+    evaluatedDaysCount > 0 ? Math.round(evaluatedSum / evaluatedDaysCount) : null
+
+  return {
+    currentDayScorePct,
+    periodAveragePct,
+    evaluatedDaysCount,
+    trendPoints,
+    perCriterion,
+    highestCriteria,
+    improvementCriteria,
+    openNotesCount,
+    resolvedNotesCount,
+    alerts,
+    historyEntries,
+  }
 }
 
 /** Calculate weighted practical exam score from per-axis scores & weights (admin-adjustable weights) */
@@ -375,6 +607,9 @@ export function computeProgramMetrics(p: OnboardingProgram15): SeparatedMetrics 
     incentiveStatus = p.incentiveApproved ? 'approved' : 'eligible_pending_approval'
   }
 
+  // 5. Behavioral & Professional Metrics (Strictly independent from Task Completion % and 80% Exam Pass!)
+  const behavioral = computeBehavioralMetrics(p)
+
   return {
     journeyStatus,
     completedDaysCount,
@@ -400,5 +635,6 @@ export function computeProgramMetrics(p: OnboardingProgram15): SeparatedMetrics 
     weakSkillsDays1To13,
     pendingEvaluationSkillsCount,
     practiceTotals,
+    behavioral,
   }
 }

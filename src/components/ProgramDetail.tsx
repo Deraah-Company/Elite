@@ -18,6 +18,7 @@ import {
 } from '../data/scoring'
 import type {
   AdditionalWeekPlan,
+  BehavioralAlertConfig,
   EliteMentor,
   FollowUpEntry,
   OnboardingProgram15,
@@ -85,6 +86,57 @@ export function ProgramDetail({ program, elites, roleView, onBack, onUpdateProgr
         [key]: !program.academyProgress[key],
       },
     })
+  }
+
+  function updateAlertConfig(cfg: BehavioralAlertConfig) {
+    onUpdateProgram(
+      { ...program, behavioralAlertConfig: cfg },
+      'تم تحديث ضوابط التنبيه المبكر للمشكلات السلوكية'
+    )
+  }
+
+  function resolveBehavioralDayNote(dayNum: number, isAdditional: boolean, followUpNote: string) {
+    if (isAdditional && program.additionalWeek) {
+      const nextSchedule = program.additionalWeek.schedule.map((d) =>
+        d.dayNum === dayNum && d.behavioral
+          ? {
+              ...d,
+              behavioral: {
+                ...d.behavioral,
+                resolutionStatus: 'resolved' as const,
+                followUpNote,
+              },
+            }
+          : d
+      )
+      onUpdateProgram(
+        {
+          ...program,
+          additionalWeek: { ...program.additionalWeek, schedule: nextSchedule },
+        },
+        `تم توثيق تحسن الملاحظة السلوكية (اليوم الإضافي ${dayNum}) مع حفظ السجل السابق`
+      )
+      return
+    }
+    const existing = program.dailyEvals[dayNum]
+    if (!existing?.behavioral) return
+    onUpdateProgram(
+      {
+        ...program,
+        dailyEvals: {
+          ...program.dailyEvals,
+          [dayNum]: {
+            ...existing,
+            behavioral: {
+              ...existing.behavioral,
+              resolutionStatus: 'resolved',
+              followUpNote,
+            },
+          },
+        },
+      },
+      `تم توثيق تحسن الملاحظة السلوكية (اليوم ${dayNum}) وإغلاقها مع الحفاظ على السجل التاريخي`
+    )
   }
 
   function saveDailyEval(day: number, evalData: SavedDailyEval15) {
@@ -386,16 +438,19 @@ export function ProgramDetail({ program, elites, roleView, onBack, onUpdateProgr
       </section>
 
       <div className="wrap main-pad">
-        {/* Strictly Separated 4-Pillar Progress Dashboard (Section 14) */}
+        {/* Strictly Separated 4-Pillar Progress Dashboard + Professional Behavior Index (Section 14 & Behavioral 5-6) */}
         <ProgressDashboardPanel
           program={program}
           metrics={metrics}
+          roleView={roleView}
           onJumpToExams={() => {
             setTab('journey')
             setSelectedDay(15)
           }}
           onJumpToCert={metrics.isReadyForSales ? () => setTab('certification') : undefined}
           onJumpToAdditional={metrics.needsAdditionalWeek ? () => setTab('additional') : undefined}
+          onUpdateAlertConfig={updateAlertConfig}
+          onResolveBehavioralDayNote={resolveBehavioralDayNote}
         />
 
         {/* Strengths & Open Gaps Quick Strip (Section 3) */}

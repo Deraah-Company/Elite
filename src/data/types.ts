@@ -34,6 +34,57 @@ export type TaskExecutionStatus =
 
 export type PracticalSkillLevel = 1 | 2 | 3 | 4 | 'not_applicable'
 
+export type BehavioralRating = 1 | 2 | 3 | 4 | 5 | 'not_observed'
+
+export type BehavioralCriterionId =
+  | 'respect_others'
+  | 'accept_feedback'
+  | 'learning_drive'
+  | 'initiative_positivity'
+  | 'teamwork'
+  | 'accountability'
+  | 'emotional_control'
+  | 'professionalism'
+
+export interface BehavioralCriterionDef {
+  id: BehavioralCriterionId
+  title: string
+  description: string
+}
+
+export interface BehavioralAssessmentEntry {
+  ratings: Record<BehavioralCriterionId, BehavioralRating>
+  dailyScorePct: number | null // null = "لم يتم التقييم"
+  positiveBehaviors: string
+  needsImprovementBehaviors: string
+  observedSituation: string
+  correctiveAction: string
+  expectedBehavior: string
+  additionalNotes: string
+  resolutionStatus: 'none' | 'open' | 'resolved'
+  followUpNote?: string
+}
+
+export interface BehavioralAlertConfig {
+  alertOnScore1: boolean
+  consecutiveLowMaxScore: number // default 2
+  consecutiveDaysThreshold: number // default 2
+  alertOnUnresolvedNote: boolean
+}
+
+export interface BehavioralAlertItem {
+  id: string
+  kind: 'score_1' | 'consecutive_low' | 'unresolved_note'
+  criterionId?: BehavioralCriterionId
+  criterionTitle?: string
+  dayLabel: string
+  message: string
+  dayRef?: number
+  isAdditional?: boolean
+}
+
+export type GapCategory = 'knowledge' | 'sales' | 'operational' | 'compliance' | 'behavioral'
+
 export type DisciplineAnswer = 'yes' | 'no' | 'na'
 
 export type IncentiveStatus = 'not_eligible' | 'eligible_pending_approval' | 'approved'
@@ -147,16 +198,18 @@ export interface SavedDailyEval15 {
   }
   // 3. التطبيق العملي (1..4 أو لم تتح فرصة للتقييم)
   practicalSkills: Record<string, PracticalSkillLevel>
-  // 4. التعامل مع العملاء
+  // 4. التعامل مع العملاء (تجنبًا للتكرار: المبادرة وتقبل التوجيهات انتقلا إلى التقييم السلوكي والمهني)
   customerHandling: {
     greeting: PracticalSkillLevel
     discovery: PracticalSkillLevel
     presentation: PracticalSkillLevel
     objections: PracticalSkillLevel
-    initiative: PracticalSkillLevel
-    feedbackAcceptance: PracticalSkillLevel
+    initiative?: PracticalSkillLevel
+    feedbackAcceptance?: PracticalSkillLevel
   }
-  // 5. مؤشرات الممارسة الميدانية (ليست شروط رسوب أو تخرج)
+  // 5. التقييم السلوكي والمهني (قسم مستقل داخل نموذج المتابعة اليومية)
+  behavioral?: BehavioralAssessmentEntry
+  // 6. مؤشرات الممارسة الميدانية (ليست شروط رسوب أو تخرج)
   practiceMetrics: {
     customersServed: number
     coSales: number
@@ -179,6 +232,7 @@ export interface SavedDailyEval15 {
 
 export interface TrainingGap {
   id: string
+  category?: GapCategory
   area: string
   description: string
   reason: string
@@ -227,6 +281,8 @@ export interface PracticalExamAttempt {
   totalScore: number // alias of score
   gapsToFix: string[]
   notes: string
+  behavioralResponsiveness?: 'high' | 'moderate' | 'needs_followup'
+  behavioralSupervisorNotes?: string
   passed: boolean // score >= 80
 }
 
@@ -236,6 +292,7 @@ export interface AdditionalWeekDay {
   activity: string
   completed: boolean
   notes: string
+  behavioral?: BehavioralAssessmentEntry
 }
 
 export interface AdditionalWeekPlan {
@@ -260,6 +317,8 @@ export interface SupervisorFollowUpVisit {
   mentorDirectives: string
   traineeDirectives: string
   followUpActions: string
+  behavioralResponsiveness?: 'high' | 'moderate' | 'needs_followup'
+  behavioralSupervisorNotes?: string
 }
 
 export type FollowUpCategory =
@@ -335,6 +394,8 @@ export interface OnboardingProgram15 {
   supervisorVisits: SupervisorFollowUpVisit[]
   // Follow-up activity log
   followUpLog: FollowUpEntry[]
+  // Admin-configurable behavioral alert thresholds
+  behavioralAlertConfig?: BehavioralAlertConfig
 }
 
 export interface LegacySixDayRecord {
@@ -355,6 +416,28 @@ export interface LegacySixDayRecord {
   completedItems: number
   totalItems: number
   notes: string
+}
+
+export interface BehavioralMetrics {
+  currentDayScorePct: number | null
+  periodAveragePct: number | null
+  evaluatedDaysCount: number
+  trendPoints: { label: string; day: number; isAdditional: boolean; scorePct: number }[]
+  perCriterion: Record<BehavioralCriterionId, { avg: number | null; pct: number | null; count: number }>
+  highestCriteria: { id: BehavioralCriterionId; title: string; avg: number; pct: number }[]
+  improvementCriteria: { id: BehavioralCriterionId; title: string; avg: number; pct: number }[]
+  openNotesCount: number
+  resolvedNotesCount: number
+  alerts: BehavioralAlertItem[]
+  historyEntries: {
+    key: string
+    day: number
+    isAdditional: boolean
+    label: string
+    date: string
+    author: string
+    entry: BehavioralAssessmentEntry
+  }[]
 }
 
 export interface SeparatedMetrics {
@@ -394,4 +477,5 @@ export interface SeparatedMetrics {
     roleplaysDone: number
     opsExercisesDone: number
   }
+  behavioral: BehavioralMetrics
 }

@@ -11,22 +11,35 @@ import {
 } from 'lucide-react'
 import { MENTOR_INCENTIVE_SAR, PASS_MARK, SKILL_CATEGORY_LABELS } from '../data/curriculum15'
 import { INCENTIVE_STATUS_META, JOURNEY_STATUS_META } from '../data/scoring'
-import type { OnboardingProgram15, SeparatedMetrics, SkillCategoryKey } from '../data/types'
+import type {
+  BehavioralAlertConfig,
+  OnboardingProgram15,
+  SeparatedMetrics,
+  SkillCategoryKey,
+  UserRoleView,
+} from '../data/types'
+import { BehavioralIndexCard } from './BehavioralIndexCard'
 
 interface Props {
   program: OnboardingProgram15
   metrics: SeparatedMetrics
+  roleView: UserRoleView
   onJumpToExams?: () => void
   onJumpToCert?: () => void
   onJumpToAdditional?: () => void
+  onUpdateAlertConfig: (cfg: BehavioralAlertConfig) => void
+  onResolveBehavioralDayNote: (day: number, isAdditional: boolean, followUpNote: string) => void
 }
 
 export function ProgressDashboardPanel({
   program,
   metrics,
+  roleView,
   onJumpToExams,
   onJumpToCert,
   onJumpToAdditional,
+  onUpdateAlertConfig,
+  onResolveBehavioralDayNote,
 }: Props) {
   const stMeta = JOURNEY_STATUS_META[metrics.journeyStatus]
   const incMeta = INCENTIVE_STATUS_META[metrics.incentiveStatus]
@@ -230,6 +243,15 @@ export function ProgressDashboardPanel({
           <span className="chip">تطبيقات تشغيلية: <b>{metrics.practiceTotals.opsExercisesDone}</b></span>
         </div>
       </div>
+
+      {/* Section 5 & 6: Independent Professional Behavior Index Card + Trend Chart + Early Warning Alerts */}
+      <BehavioralIndexCard
+        program={program}
+        behavioral={metrics.behavioral}
+        roleView={roleView}
+        onUpdateAlertConfig={onUpdateAlertConfig}
+        onResolveBehavioralDayNote={onResolveBehavioralDayNote}
+      />
     </div>
   )
 }

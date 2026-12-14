@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, ClipboardCheck, Microscope, Save } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, HeartHandshake, Microscope, Save } from 'lucide-react'
 import { GAP_AREAS_21, SKILL_CATEGORY_LABELS } from '../data/curriculum15'
 import type {
   OnboardingProgram15,
@@ -30,6 +30,9 @@ export function SupervisorFollowUpPanel({ program, metrics, roleView, onSaveVisi
   const [mentorDirectives, setMentorDirectives] = useState('')
   const [traineeDirectives, setTraineeDirectives] = useState('')
   const [followUpActions, setFollowUpActions] = useState('')
+  const [behResponsiveness, setBehResponsiveness] = useState<'high' | 'moderate' | 'needs_followup'>('high')
+  const [behSupNotes, setBehSupNotes] = useState('')
+  const [showMentorBehLog, setShowMentorBehLog] = useState(false)
   const [savedBanner, setSavedBanner] = useState('')
 
   const canEdit = roleView === 'all' || roleView === 'supervisor' || roleView === 'training'
@@ -54,12 +57,15 @@ export function SupervisorFollowUpPanel({ program, metrics, roleView, onSaveVisi
       mentorDirectives: mentorDirectives.trim() || 'الاستمرار وفق خطة الأيام وتكثيف التطبيق الميداني.',
       traineeDirectives: traineeDirectives.trim() || 'المبادرة بالتطبيق العملي ومراجعة الملاحظات اليومية.',
       followUpActions: followUpActions.trim() || 'متابعة إغلاق الفجوات المفتوحة قبل اليوم الخامس عشر.',
+      behavioralResponsiveness: behResponsiveness,
+      behavioralSupervisorNotes: behSupNotes.trim(),
     }
     onSaveVisit(visit)
     setSupervisorNotes('')
     setMentorDirectives('')
     setTraineeDirectives('')
     setFollowUpActions('')
+    setBehSupNotes('')
     setObservedSkills([])
     setSavedBanner(`تم حفظ زيارة متابعة مشرف المبيعات (${date}) بنجاح!`)
   }
@@ -109,6 +115,76 @@ export function SupervisorFollowUpPanel({ program, metrics, roleView, onSaveVisi
             )
           })}
         </div>
+      </div>
+
+      {/* Section 8: Dedicated Behavioral & Professional Summary for Supervisor */}
+      <div className="box" style={{ background: '#faf8ff', borderColor: '#c4b5fd' }}>
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <div className="h3" style={{ margin: 0, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <HeartHandshake size={20} color="#7c3aed" /> ملخص التقييم السلوكي والمهني للمشرف
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="chip p" style={{ fontSize: 13 }}>
+              متوسط التقييم السلوكي: <b>{metrics.behavioral.periodAveragePct != null ? `${metrics.behavioral.periodAveragePct}%` : 'لم يتم التقييم'}</b>
+            </span>
+            <button type="button" className="btn alt sm" style={{ fontSize: 12 }} onClick={() => setShowMentorBehLog((v) => !v)}>
+              {showMentorBehLog ? 'إخفاء سجل النخبة السلوكي' : `استعراض سجل النخبة اليومي (${metrics.behavioral.historyEntries.length})`}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid g3" style={{ gap: 10 }}>
+          <div className="cert-cell">
+            <span>أبرز نقاط القوة السلوكية</span>
+            <b>{metrics.behavioral.highestCriteria.map((c) => `${c.title} (${c.avg}/5)`).join(' · ') || 'بانتظار التقييم'}</b>
+          </div>
+          <div className="cert-cell">
+            <span>السلوكيات التي احتاجت لتحسين</span>
+            <b style={{ color: metrics.behavioral.improvementCriteria.length ? '#b45309' : '#059669' }}>
+              {metrics.behavioral.improvementCriteria.map((c) => `${c.title} (${c.avg}/5)`).join(' · ') || 'لا يوجد ضعف ظاهر'}
+            </b>
+          </div>
+          <div className="cert-cell">
+            <span>الملاحظات السلوكية المفتوحة / المعالجة</span>
+            <b>{metrics.behavioral.openNotesCount} مفتوحة · {metrics.behavioral.resolvedNotesCount} معالجة</b>
+          </div>
+        </div>
+
+        {/* Corrective Actions & Unresolved Notes Preview */}
+        {metrics.behavioral.historyEntries.some((h) => h.entry.correctiveAction.trim()) && (
+          <div style={{ marginTop: 10, background: '#fff', borderRadius: 12, padding: 10, border: '1px solid #e9d5ff' }}>
+            <b className="mini" style={{ color: '#5b21b6' }}>الإجراءات التصحيحية المنفذة خلال الفترة:</b>
+            <ul style={{ margin: '4px 0 0', paddingInlineStart: 18, fontSize: 13 }}>
+              {metrics.behavioral.historyEntries
+                .filter((h) => h.entry.correctiveAction.trim())
+                .map((h) => (
+                  <li key={h.key}>
+                    <b>{h.isAdditional ? `يوم إضافي ${h.day}` : `اليوم ${h.day}`}:</b> {h.entry.correctiveAction}{' '}
+                    <span className={`chip ${h.entry.resolutionStatus === 'resolved' ? 'g' : 'y'}`} style={{ fontSize: 10.5 }}>
+                      {h.entry.resolutionStatus === 'resolved' ? 'تمت المعالجة ✓' : 'قيد المتابعة'}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
+
+        {showMentorBehLog && (
+          <div style={{ marginTop: 10, background: '#fff', borderRadius: 12, padding: 10, border: '1px solid #e9d5ff', maxHeight: 240, overflowY: 'auto' }}>
+            <b className="mini">سجل التقييمات والملاحظات السلوكية اليومية بواسطة بائع النخبة:</b>
+            {metrics.behavioral.historyEntries.map((h) => (
+              <div key={h.key} style={{ padding: '7px 0', borderBottom: '1px dashed var(--line)', fontSize: 12.5 }}>
+                <div className="row between">
+                  <b>{h.isAdditional ? `أسبوع إضافي – يوم ${h.day}` : `اليوم ${h.day}`} ({h.date})</b>
+                  <span className="chip p">{h.entry.dailyScorePct != null ? `${h.entry.dailyScorePct}%` : 'لم يتم التقييم'}</span>
+                </div>
+                {h.entry.positiveBehaviors && <div>إيجابي: {h.entry.positiveBehaviors}</div>}
+                {h.entry.observedSituation && <div style={{ color: '#9a3412' }}>موقف مرصود: {h.entry.observedSituation}</div>}
+                {h.entry.followUpNote && <div style={{ color: '#065f46' }}>متابعة التحسن: {h.entry.followUpNote}</div>}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Visit Form */}
@@ -199,6 +275,18 @@ export function SupervisorFollowUpPanel({ program, metrics, roleView, onSaveVisi
           <div>
             <label className="f" style={{ marginTop: 0 }}>إجراءات المتابعة المطلوبة</label>
             <textarea className="input sm" rows={2} disabled={!canEdit} placeholder="ما الإجراء القادم وموعد التحقق منه؟" value={followUpActions} onChange={(e) => setFollowUpActions(e.target.value)} />
+          </div>
+          <div>
+            <label className="f" style={{ marginTop: 0 }}>مدى استجابة البائع للتوجيهات السلوكية</label>
+            <select className="input sm" disabled={!canEdit} value={behResponsiveness} onChange={(e) => setBehResponsiveness(e.target.value as 'high' | 'moderate' | 'needs_followup')}>
+              <option value="high">استجابة عالية وتطبيق فوري للتوجيهات</option>
+              <option value="moderate">استجابة متوسطة وتدرج في التحسن</option>
+              <option value="needs_followup">استجابة محدودة – تحتاج متابعة مستمرة</option>
+            </select>
+          </div>
+          <div>
+            <label className="f" style={{ marginTop: 0 }}>توصيات مشرف المبيعات السلوكية (للمتابعة خلال فترة التجربة)</label>
+            <textarea className="input sm" rows={2} disabled={!canEdit} placeholder="توصيات المشرف لمتابعة السلوك المهني خلال فترة التجربة..." value={behSupNotes} onChange={(e) => setBehSupNotes(e.target.value)} />
           </div>
         </div>
 

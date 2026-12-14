@@ -1,14 +1,18 @@
 import { useState } from 'react'
-import { AlertOctagon, Calendar, CheckSquare, FileWarning, Plus, Wrench } from 'lucide-react'
+import { AlertOctagon, Calendar, CheckSquare, FileWarning, HeartHandshake, Plus, Save, Wrench } from 'lucide-react'
 import {
+  BEHAVIORAL_CRITERIA_8,
   DEFAULT_ADDITIONAL_WEEK_SCHEDULE,
   GAP_AREAS_21,
+  GAP_CATEGORY_META,
   PASS_MARK,
 } from '../data/curriculum15'
-import { ADDITIONAL_TRACK_LABELS } from '../data/scoring'
+import { ADDITIONAL_TRACK_LABELS, computeDailyBehavioralScore, createEmptyBehavioralEntry } from '../data/scoring'
 import type {
   AdditionalTrack,
   AdditionalWeekPlan,
+  BehavioralAssessmentEntry,
+  GapCategory,
   OnboardingProgram15,
   PracticalExamAttempt,
   SeparatedMetrics,
@@ -16,6 +20,7 @@ import type {
   TrainingGap,
   UserRoleView,
 } from '../data/types'
+import { BehavioralAssessmentSection, validateBehavioralEntry } from './BehavioralAssessmentSection'
 import { Day15FinalExams } from './Day15FinalExams'
 
 const TRACK_ACTIONS: Record<AdditionalTrack, string[]> = {
@@ -68,12 +73,16 @@ export function AdditionalWeekPanel({
   onOpenReport,
 }: Props) {
   const track = metrics.additionalTrackNeeded
+  const [newGapCategory, setNewGapCategory] = useState<GapCategory>('sales')
   const [newGapArea, setNewGapArea] = useState(GAP_AREAS_21[0])
   const [newGapDesc, setNewGapDesc] = useState('')
   const [newGapReason, setNewGapReason] = useState('')
   const [newGapActivity, setNewGapActivity] = useState('')
   const [newGapOutcome, setNewGapOutcome] = useState('')
   const [newGapDate, setNewGapDate] = useState(new Date().toISOString().slice(0, 10))
+  const [openBehDayNum, setOpenBehDayNum] = useState<number | null>(null)
+  const [draftBeh, setDraftBeh] = useState<BehavioralAssessmentEntry>(createEmptyBehavioralEntry())
+  const [behErr, setBehErr] = useState('')
 
   if (!track) return null
 
@@ -105,14 +114,15 @@ export function AdditionalWeekPanel({
     if (!newGapDesc.trim()) return
     onAddGap({
       id: `AGAP-${Date.now().toString().slice(-5)}`,
+      category: newGapCategory,
       area: newGapArea,
       description: newGapDesc.trim(),
-      reason: newGapReason.trim() || 'عدم اجتياز التقييم النهائي الأول',
+      reason: newGapReason.trim() || 'عدم اجتياز التقييم النهائي الأول / متابعة سلوكية',
       source: 'additional_week',
       beforeLevel: 2,
       requiredActivity: newGapActivity.trim() || 'تدريب فردي مركز مع بائع النخبة',
       practicalApplication: 'تطبيق ميداني ومراجعة يومية',
-      targetOutcome: newGapOutcome.trim() || 'إغلاق الفجوة وتحقيق 80% فأكثر في إعادة التقييم',
+      targetOutcome: newGapOutcome.trim() || 'إغلاق الفجوة وتحقيق التحسن المطلوب قبل إعادة التقييم',
       targetDate: newGapDate,
       responsible: program.eliteName,
       afterLevel: null,
@@ -123,6 +133,31 @@ export function AdditionalWeekPanel({
     setNewGapReason('')
     setNewGapActivity('')
     setNewGapOutcome('')
+  }
+
+  function openDayBehavioral(dayNum: number, existing?: BehavioralAssessmentEntry) {
+    if (openBehDayNum === dayNum) {
+      setOpenBehDayNum(null)
+      setBehErr('')
+      return
+    }
+    setOpenBehDayNum(dayNum)
+    setDraftBeh(existing ? { ...existing, ratings: { ...existing.ratings } } : createEmptyBehavioralEntry())
+    setBehErr('')
+  }
+
+  function saveDayBehavioral(dayIdx: number) {
+    const err = validateBehavioralEntry(draftBeh)
+    if (err) {
+      setBehErr(err)
+      return
+    }
+    const calc = computeDailyBehavioralScore(draftBeh.ratings)
+    const saved: BehavioralAssessmentEntry = { ...draftBeh, dailyScorePct: calc.scorePct }
+    const nextSchedule = plan.schedule.map((d, i) => (i === dayIdx ? { ...d, behavioral: saved } : d))
+    onUpdateAdditionalWeek({ ...plan, schedule: nextSchedule })
+    setBehErr('')
+    setOpenBehDayNum(null)
   }
 
   const reExamShowMode =
@@ -254,9 +289,22 @@ export function AdditionalWeekPanel({
                     />
                   </div>
                 </div>
-                <span className={`chip ${dayItem.completed ? 'g' : 'y'}`}>
-                  {dayItem.completed ? 'مكتمل ✓' : 'قيد التنفيذ'}
-                </span>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className={`chip ${dayItem.completed ? 'g' : 'y'}`}>
+                    {dayItem.completed ? 'مكتمل ✓' : 'قيد التنفيذ'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn alt sm"
+                    style={{ fontSize: 12 }}
+                    onClick={() => openDayBehavioral(dayItem.dayNum, dayItem.behavioral)}
+                  >
+                    <HeartHandshake size={14} />{' '}
+                    {dayItem.behavioral?.dailyScorePct != null
+                      ? `سلوكي: ${dayItem.behavioral.dailyScorePct}%`
+                      : 'التقييم السلوكي اليومي'}
+                  </button>
+                </div>
               </div>
               <input
                 className="input sm"
@@ -269,6 +317,24 @@ export function AdditionalWeekPanel({
                   onUpdateAdditionalWeek({ ...plan, schedule: next })
                 }}
               />
+              {openBehDayNum === dayItem.dayNum && (
+                <div style={{ marginTop: 6 }}>
+                  <BehavioralAssessmentSection
+                    value={draftBeh}
+                    onChange={(next) => {
+                      setDraftBeh(next)
+                      setBehErr('')
+                    }}
+                    validationError={behErr}
+                  />
+                  <div className="row between" style={{ marginTop: 8 }}>
+                    <button type="button" className="btn alt sm" onClick={() => setOpenBehDayNum(null)}>إغلاق</button>
+                    <button type="button" className="btn sm" onClick={() => saveDayBehavioral(idx)}>
+                      <Save size={14} /> حفظ التقييم السلوكي لليوم الإضافي {dayItem.dayNum}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -283,9 +349,32 @@ export function AdditionalWeekPanel({
         <form onSubmit={submitPlanGap} style={{ background: '#fff', border: '1.5px solid var(--line)', borderRadius: 16, padding: 14, marginBottom: 14 }}>
           <div className="grid g3" style={{ gap: 8 }}>
             <div>
-              <label className="f" style={{ marginTop: 0 }}>المحور التدريبي</label>
+              <label className="f" style={{ marginTop: 0 }}>تصنيف الفجوة</label>
+              <select
+                className="input sm"
+                value={newGapCategory}
+                onChange={(e) => {
+                  const cat = e.target.value as GapCategory
+                  setNewGapCategory(cat)
+                  setNewGapArea(
+                    cat === 'behavioral'
+                      ? BEHAVIORAL_CRITERIA_8[0].title.replace(/^\d+\.\s*/, '')
+                      : GAP_AREAS_21[0]
+                  )
+                }}
+              >
+                {(Object.keys(GAP_CATEGORY_META) as GapCategory[]).map((k) => (
+                  <option key={k} value={k}>{GAP_CATEGORY_META[k].label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="f" style={{ marginTop: 0 }}>المحور التدريبي / السلوكي</label>
               <select className="input sm" value={newGapArea} onChange={(e) => setNewGapArea(e.target.value)}>
-                {GAP_AREAS_21.map((a) => <option key={a} value={a}>{a}</option>)}
+                {(newGapCategory === 'behavioral'
+                  ? BEHAVIORAL_CRITERIA_8.map((c) => c.title.replace(/^\d+\.\s*/, ''))
+                  : GAP_AREAS_21
+                ).map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
             </div>
             <div>

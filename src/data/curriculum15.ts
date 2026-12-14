@@ -1,5 +1,9 @@
 import type {
+  BehavioralAlertConfig,
+  BehavioralCriterionDef,
+  BehavioralRating,
   DayCurriculumDef,
+  GapCategory,
   PracticalExamAxisDef,
   SkillCategoryKey,
   StageDef,
@@ -80,6 +84,80 @@ export const PRACTICAL_LEVEL_META = [
   { level: 4 as const, label: '4 · ينفّذ بصورة مستقلة وصحيحة', short: 'مستقل وصحيح', color: '#059669', bg: '#ecfdf5' },
   { level: 'not_applicable' as const, label: 'لم تتح فرصة للتقييم', short: 'بانتظار التقييم', color: '#64748b', bg: '#f1f5f9' },
 ]
+
+// ========== Behavioral & Professional Assessment (8 Criteria · 1-5 Scale + Not Observed) ==========
+export const BEHAVIORAL_CRITERIA_8: BehavioralCriterionDef[] = [
+  {
+    id: 'respect_others',
+    title: '1. احترام الآخرين',
+    description: 'يتعامل البائع باحترام وأسلوب مهني مع العملاء والزملاء وبائع النخبة والمسؤولين.',
+  },
+  {
+    id: 'accept_feedback',
+    title: '2. تقبل التوجيهات والتغذية الراجعة',
+    description: 'يتقبل التعليمات والملاحظات بصورة إيجابية، ويعمل على تطبيقها وتصحيح أخطائه.',
+  },
+  {
+    id: 'learning_drive',
+    title: '3. الرغبة في التعلم والتطور',
+    description: 'يُظهر اهتمامًا بالتدريب، ويطرح الأسئلة المناسبة، ويسعى إلى تطوير معرفته ومهاراته.',
+  },
+  {
+    id: 'initiative_positivity',
+    title: '4. المبادرة والإيجابية',
+    description: 'يبادر بالمشاركة وتنفيذ المهام المسموح بها، ولا يعتمد بصورة مستمرة على التوجيه المباشر.',
+  },
+  {
+    id: 'teamwork',
+    title: '5. التعاون والعمل الجماعي',
+    description: 'يتعاون مع أعضاء فريق المعرض، ويساهم في تحقيق أهداف العمل، ويقدم المساعدة عند الحاجة.',
+  },
+  {
+    id: 'accountability',
+    title: '6. تحمل المسؤولية',
+    description: 'يتحمل مسؤولية المهام المكلف بها، ويعترف بأخطائه، ويسعى إلى تصحيحها دون إلقاء المسؤولية على الآخرين.',
+  },
+  {
+    id: 'emotional_control',
+    title: '7. التحكم في الانفعالات',
+    description: 'يتعامل بهدوء واتزان مع ضغوط العمل والملاحظات والمواقف المختلفة مع العملاء والزملاء.',
+  },
+  {
+    id: 'professionalism',
+    title: '8. الجدية والاحترافية',
+    description: 'يُظهر الجدية في العمل والتدريب، ويحافظ على وقته، ويتجنب الممارسات التي تؤثر سلبًا على بيئة العمل.',
+  },
+]
+
+export const BEHAVIORAL_SCALE_META: {
+  value: BehavioralRating
+  label: string
+  short: string
+  color: string
+  bg: string
+}[] = [
+  { value: 1, label: '1 · غير مرضٍ – يحتاج إلى تدخل مباشر', short: '1 غير مرضٍ', color: '#dc2626', bg: '#fef2f2' },
+  { value: 2, label: '2 · يحتاج إلى تحسين', short: '2 يحتاج تحسين', color: '#ea580c', bg: '#fff7ed' },
+  { value: 3, label: '3 · مقبول', short: '3 مقبول', color: '#d97706', bg: '#fffbeb' },
+  { value: 4, label: '4 · جيد جدًا', short: '4 جيد جدًا', color: '#0284c7', bg: '#f0f9ff' },
+  { value: 5, label: '5 · متميز', short: '5 متميز', color: '#059669', bg: '#ecfdf5' },
+  { value: 'not_observed', label: 'لم تتح فرصة للملاحظة', short: 'لم تتح ملاحظة', color: '#64748b', bg: '#f1f5f9' },
+]
+
+export const DEFAULT_BEHAVIORAL_ALERT_CONFIG: BehavioralAlertConfig = {
+  alertOnScore1: true,
+  consecutiveLowMaxScore: 2,
+  consecutiveDaysThreshold: 2,
+  alertOnUnresolvedNote: true,
+}
+
+export const GAP_CATEGORY_META: Record<GapCategory, { label: string; chipClass: string }> = {
+  knowledge: { label: 'الفجوات المعرفية', chipClass: 'p' },
+  sales: { label: 'الفجوات البيعية', chipClass: 'm' },
+  operational: { label: 'الفجوات التشغيلية', chipClass: 'b' },
+  compliance: { label: 'الفجوات الرقابية', chipClass: 'y' },
+  behavioral: { label: 'الفجوات السلوكية والمهنية', chipClass: 'r' },
+}
 
 export const DAILY_MENTOR_GUIDE = {
   steps: [
