@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
   Calendar,
   CalendarPlus,
   CheckCircle2,
-  CheckSquare,
+  ClipboardCheck,
   FileText,
+  Flame,
   Microscope,
+  PlayCircle,
   RefreshCw,
   ScrollText,
+  UserCheck,
 } from 'lucide-react'
 import { computeProgramScore } from '../data/scoring'
 import { DAY_TITLES, PLAN_TASKS } from '../data/templates'
@@ -17,6 +20,7 @@ import type {
   EliteMentor,
   FollowUpEntry,
   OnboardingProgram,
+  PlanTaskTemplate,
   SavedDailyEvaluation,
   SavedSupervisorVisit,
 } from '../data/types'
@@ -27,7 +31,7 @@ import { ReadinessGauge } from './ReadinessGauge'
 import { ChangeEliteModal, ExtendProgramModal } from './RegisterModals'
 import { SupervisorScientificVisit } from './SupervisorScientificVisit'
 
-type Tab = 'daily' | 'supervisor' | 'plan' | 'log'
+type Tab = 'plan' | 'supervisor' | 'log'
 
 interface Props {
   program: OnboardingProgram
@@ -37,12 +41,19 @@ interface Props {
 }
 
 export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Props) {
-  const [tab, setTab] = useState<Tab>('daily')
-  const [planDay, setPlanDay] = useState<number>(Math.min(program.currentDay, program.totalDays))
+  const [tab, setTab] = useState<Tab>('plan')
+  const [selectedDay, setSelectedDay] = useState<number>(Math.min(program.currentDay, program.totalDays))
+  const [showDayEval, setShowDayEval] = useState<boolean>(false)
   const [showChangeElite, setShowChangeElite] = useState(false)
   const [showExtend, setShowExtend] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [closeFeedback, setCloseFeedback] = useState<{ ok: boolean; msg: string } | null>(null)
+  const evalRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setSelectedDay(Math.min(program.currentDay, program.totalDays))
+    setShowDayEval(false)
+  }, [program.id])
 
   const score = computeProgramScore(program)
   const statusMap: Record<OnboardingProgram['status'], [string, string]> = {
@@ -60,7 +71,11 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
       category: evaluation.isExtension ? 'extension_eval' : 'daily_eval',
       title: evaluation.isExtension ? `تقييم التمديد العلاجي – اليوم ${day}` : `تقييم النخبة اليومي – اليوم ${day}`,
       summary: `الدرجة ${evaluation.score}% · ${evaluation.weaknesses.length ? `${evaluation.weaknesses.length} ملاحظة ضعف` : 'أداء مكتمل دون ملاحظات سلبية'}`,
-      details: evaluation.note || (evaluation.weaknesses.length ? `ملاحظات الضعف المرصودة:\n- ${evaluation.weaknesses.join('\n- ')}` : 'أنجز كافة السلوكيات الإيجابية المطلوبة لليوم.'),
+      details:
+        evaluation.note ||
+        (evaluation.weaknesses.length
+          ? `ملاحظات الضعف المرصودة:\n- ${evaluation.weaknesses.join('\n- ')}`
+          : 'أنجز كافة السلوكيات الإيجابية المطلوبة لليوم.'),
       author: evaluation.author,
       authorRole: 'elite',
       scoreImpact: 0,
@@ -72,7 +87,6 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
       },
     }
 
-    // Replace older auto-entry for the same day if re-saved
     const filteredLog = program.followUpLog.filter(
       (l) => !(l.day === day && (l.category === 'daily_eval' || l.category === 'extension_eval'))
     )
@@ -84,7 +98,7 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
         dailyEvaluations: { ...program.dailyEvaluations, [day]: evaluation },
         followUpLog: [newLogEntry, ...filteredLog],
       },
-      `تم حفظ تقييم اليوم ${day} (${evaluation.score}%) وتحديث نسبة الاجتياز`
+      `تم حفظ تقييم نهاية اليوم ${day} (${evaluation.score}%) وتحديث نسبة الاجتياز`
     )
   }
 
@@ -192,11 +206,10 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
       date: now,
       day: program.currentDay,
       category: 'program_extension',
-      title:
-        target
-          ? `تمديد التدريب (+3 أيام) مع تغيير النخبة إلى ${target.name}`
-          : `تمديد التدريب (+3 أيام) مع نفس النخبة (${program.eliteName})`,
-      summary: `تم فتح أيام التمديد العلاجية (7، 8، 9) بنموذج تقييم مختلف. ${reason}`,
+      title: target
+        ? `تمديد التدريب (+3 أيام) مع تغيير النخبة إلى ${target.name}`
+        : `تمديد التدريب (+3 أيام) مع نفس النخبة (${program.eliteName})`,
+      summary: `تم فتح أيام التمديد العلاجية (7، 8، 9) بمهام وتقييم علاجي مختلف. ${reason}`,
       details: `قرار التمديد: ${target ? `تغيير بائع النخبة من ${program.eliteName} إلى ${target.name}` : `الاستمرار مع نفس بائع النخبة ${program.eliteName}`}\nسبب التمديد: ${reason}`,
       author: program.supervisorName,
       authorRole: 'supervisor',
@@ -225,10 +238,12 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
         supervisorName: target ? target.supervisorName : program.supervisorName,
         followUpLog: [logEntry, ...program.followUpLog],
       },
-      'تم تفعيل تمديد 3 أيام (أيام 7–9) وفتح نموذج التقييم العلاجي!'
+      'تم تفعيل تمديد 3 أيام (أيام 7–9) وفتح المهام والتقييم العلاجي!'
     )
     setCloseFeedback(null)
-    setTab('daily')
+    setTab('plan')
+    setSelectedDay(7)
+    setShowDayEval(false)
   }
 
   function handleCloseProgram() {
@@ -269,10 +284,8 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
         doneAt: new Date().toISOString().slice(0, 10),
       },
     }
-    // Sync invoice counter if invoice target updated
-    const invTask = PLAN_TASKS.find((t) => t.id === taskId && t.title.includes('فاتور') || t.title.includes('فواتير'))
-    const nextInvoices =
-      invTask && value != null ? Math.max(program.invoices, value) : program.invoices
+    const invTask = PLAN_TASKS.find((t) => t.id === taskId && (t.title.includes('فاتور') || t.title.includes('فواتير')))
+    const nextInvoices = invTask && value != null ? Math.max(program.invoices, value) : program.invoices
 
     onUpdateProgram({
       ...program,
@@ -281,8 +294,75 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
     })
   }
 
+  function openDayEvaluation() {
+    setShowDayEval(true)
+    setTimeout(() => {
+      evalRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }
+
   const planDays = Array.from({ length: program.totalDays }, (_, i) => i + 1)
-  const itemsForDay = PLAN_TASKS.filter((t) => t.day === planDay)
+  const itemsForDay = PLAN_TASKS.filter((t) => t.day === selectedDay)
+  const eliteTasks = itemsForDay.filter((t) => t.owner === 'elite')
+  const sellerTasks = itemsForDay.filter((t) => t.owner === 'seller')
+  const supervisorTasks = itemsForDay.filter((t) => t.owner === 'supervisor')
+  const dayEval = program.dailyEvaluations[selectedDay]
+  const dayDoneCount = itemsForDay.filter((t) => program.taskProgress[t.id]?.done).length
+
+  function renderTaskCard(it: PlanTaskTemplate) {
+    const pr = program.taskProgress[it.id]
+    const done = !!pr?.done
+    return (
+      <div key={it.id} className={`ditem ${done ? 'done' : ''}`}>
+        <button
+          type="button"
+          className="tick-btn"
+          onClick={() => toggleTask(it.id, !done)}
+          title={done ? 'إلغاء الإتمام' : 'تأشير كمُنجز'}
+        >
+          {done ? '✓' : ''}
+        </button>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 900, fontSize: 14.5 }}>
+            {it.title}
+            <span className={`owner-tag ${it.owner}`}>
+              {it.owner === 'elite' ? 'النخبة' : it.owner === 'seller' ? 'البائع الجديد' : 'المشرف'}
+            </span>
+          </div>
+          <div className="mini muted" style={{ marginTop: 2 }}>{it.details}</div>
+          <div className="row" style={{ gap: 8, marginTop: 6 }}>
+            {it.courseTitle && (
+              <span className="chip m" style={{ fontSize: 11.5 }}>
+                <PlayCircle size={13} /> فيديو / دورة: {it.courseTitle}
+              </span>
+            )}
+            {it.kind === 'target' && it.target && (
+              <div className="row" style={{ gap: 6 }}>
+                <input
+                  type="number"
+                  min={0}
+                  className="input sm"
+                  style={{ width: 72 }}
+                  value={pr?.value ?? ''}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    toggleTask(it.id, v >= it.target!, v)
+                  }}
+                />
+                <span className="mini muted">من المستهدف ({it.target})</span>
+              </div>
+            )}
+            {done && pr?.doneAt && (
+              <span className="mini" style={{ color: '#059669', fontWeight: 800 }}>
+                ✓ تم الإنجاز ({pr.doneAt})
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -345,7 +425,6 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
           </div>
 
           <div className="row" style={{ gap: 8 }}>
-            {/* Quick editable Exam / Practical / Invoices controls for live testing */}
             <div className="row" style={{ background: '#fff', border: '1.5px solid var(--line)', borderRadius: 30, padding: '4px 12px', gap: 8 }}>
               <span className="mini muted" style={{ fontWeight: 800 }}>الفواتير:</span>
               <input
@@ -409,10 +488,10 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
           </div>
         )}
 
-        {/* Main Workspace Tabs */}
+        {/* Main Workspace Tabs (Default = Daily Plan + End-of-Day Evaluation!) */}
         <div className="tabs">
-          <button className={tab === 'daily' ? 'on' : ''} onClick={() => setTab('daily')}>
-            <CheckSquare size={17} /> التقييم اليومي المنفرد {program.wasExtended ? '(+3 أيام تمديد)' : '(أيام 1–6)'}
+          <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>
+            <Calendar size={17} /> خطة وبنود الأيام ({program.totalDays} أيام) + تقييم نهاية اليوم
           </button>
           <button className={tab === 'supervisor' ? 'on sup-tab' : ''} onClick={() => setTab('supervisor')}>
             <Microscope size={17} /> زيارة المشرف العلمية ({program.supervisorVisits.length})
@@ -420,14 +499,192 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
           <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
             <ScrollText size={17} /> سجل المتابعة المؤثر ({program.followUpLog.length})
           </button>
-          <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>
-            <Calendar size={17} /> خطة وبنود الأيام ({program.totalDays} أيام)
-          </button>
         </div>
 
-        {/* Tab 1: Per-Day Behavioral Evaluation (+ Extension Remedial Form) */}
-        {tab === 'daily' && (
-          <DailyBehavioralEval program={program} onSaveDayEval={handleSaveDaily} />
+        {/* Tab 1 (DEFAULT): 6/9-Day Calendar -> Daily Tasks (Elite + New Seller videos/courses) -> End-of-Day "قيّم اليوم" Button */}
+        {tab === 'plan' && (
+          <div className="box">
+            <div className="row between" style={{ marginBottom: 12 }}>
+              <div>
+                <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Award size={22} color="var(--magenta)" /> تقويم ومهام الأيام ({program.totalDays} أيام)
+                </div>
+                <div className="muted mini">
+                  اختر اليوم لتتابع مهام <b>بائع النخبة</b> مع البائع الجديد، ومهام <b>البائع الجديد</b> (فيديوهات، دورات، فواتير)، وفي آخر اليوم اضغط <b>«قيّم اليوم»</b> لفتح التقييم السلوكي الخاص بهذا اليوم.
+                </div>
+              </div>
+              {program.wasExtended && (
+                <span className="chip y" style={{ fontSize: 13 }}>
+                  <Flame size={14} /> مفعّل: تمديد 3 أيام (7–9) بتقييم علاجي مختلف
+                </span>
+              )}
+            </div>
+
+            {/* Visual Day Calendar Strip */}
+            <div className="day-strip">
+              {planDays.map((d) => {
+                const tasks = PLAN_TASKS.filter((t) => t.day === d)
+                const done = tasks.filter((t) => program.taskProgress[t.id]?.done).length
+                const ev = program.dailyEvaluations[d]
+                const isExt = d > 6
+                const isSel = selectedDay === d
+                const dayDate = new Date(new Date(program.startDate).getTime() + (d - 1) * 864e5)
+                const dateLabel = dayDate.toLocaleDateString('ar-SA-u-nu-latn', { day: 'numeric', month: 'short' })
+
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`day-pill ${isSel ? 'sel' : ''} ${isExt ? 'ext' : ''} ${done === tasks.length && tasks.length > 0 ? 'scored' : ''}`}
+                    style={{ minWidth: 118, flex: '1 1 118px' }}
+                    onClick={() => {
+                      setSelectedDay(d)
+                      setShowDayEval(false)
+                    }}
+                  >
+                    <span className="mini muted" style={{ fontSize: 11 }}>{dateLabel}</span>
+                    <span style={{ fontWeight: 900, fontSize: 14, color: isExt ? '#b45309' : 'var(--magenta)' }}>
+                      {isExt ? `تمديد · يوم ${d}` : `اليوم ${d}`}
+                    </span>
+                    <small style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: '2px 0' }}>
+                      {DAY_TITLES[d]?.replace(/^تمديد \d · /, '')}
+                    </small>
+                    <div className="row" style={{ gap: 5, marginTop: 3 }}>
+                      <span className="chip b" style={{ fontSize: 11, padding: '1px 7px' }}>
+                        بنود {done}/{tasks.length}
+                      </span>
+                      <span
+                        className={`chip ${!ev ? '' : ev.score >= 80 ? 'g' : ev.score >= 65 ? 'y' : 'r'}`}
+                        style={{ fontSize: 11, padding: '1px 7px' }}
+                      >
+                        {ev ? `تقييم ${ev.score}%` : 'لم يُقيّم'}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Selected Day Header */}
+            <div
+              className="row between"
+              style={{
+                background: selectedDay > 6 ? '#fffbeb' : '#fff',
+                border: `2px solid ${selectedDay > 6 ? '#f59e0b' : 'var(--line)'}`,
+                borderRadius: 16,
+                padding: '12px 16px',
+                marginBottom: 14,
+              }}
+            >
+              <div>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className={`chip ${selectedDay > 6 ? 'y' : 'm'}`}>
+                    {selectedDay > 6 ? `يوم تمديد علاجي (${selectedDay - 6} من 3)` : `اليوم ${selectedDay} من 6`}
+                  </span>
+                  <span className="chip b">المنجز: {dayDoneCount} من {itemsForDay.length} بنود</span>
+                  {dayEval && (
+                    <span className={`chip ${dayEval.score >= 80 ? 'g' : dayEval.score >= 65 ? 'y' : 'r'}`}>
+                      تقييم نهاية اليوم: {dayEval.score}%
+                    </span>
+                  )}
+                </div>
+                <div className="h3" style={{ margin: '6px 0 0', fontSize: 22 }}>
+                  {DAY_TITLES[selectedDay]}
+                </div>
+              </div>
+
+              <button type="button" className="btn sm" onClick={openDayEvaluation}>
+                <ClipboardCheck size={16} /> {dayEval ? `عرض / تعديل تقييم اليوم ${selectedDay}` : `قيّم اليوم ${selectedDay}`}
+              </button>
+            </div>
+
+            {/* Section A: Elite Mentor's Tasks with the New Seller */}
+            {eliteTasks.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontWeight: 900, fontSize: 15.5, color: 'var(--magenta-d)', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
+                  <UserCheck size={18} /> مهام أساسية ينفّذها بائع النخبة مع البائع الجديد في اليوم {selectedDay} ({eliteTasks.filter((t) => program.taskProgress[t.id]?.done).length}/{eliteTasks.length})
+                </div>
+                <div className="dayitems" style={{ marginTop: 6 }}>
+                  {eliteTasks.map(renderTaskCard)}
+                </div>
+              </div>
+            )}
+
+            {/* Section B: New Seller's Own Tasks (Videos, Courses, Practice, Targets) */}
+            {sellerTasks.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontWeight: 900, fontSize: 15.5, color: '#075985', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
+                  <PlayCircle size={18} /> مهام البائع الجديد اليوم — دورات وفيديوهات ومستهدفات ({sellerTasks.filter((t) => program.taskProgress[t.id]?.done).length}/{sellerTasks.length})
+                </div>
+                <div className="dayitems" style={{ marginTop: 6 }}>
+                  {sellerTasks.map(renderTaskCard)}
+                </div>
+              </div>
+            )}
+
+            {/* Section C: Supervisor Tasks (e.g. Day 6 / Day 9) */}
+            {supervisorTasks.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontWeight: 900, fontSize: 15.5, color: '#7a5300', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
+                  <Microscope size={18} /> مهام المشرف في اليوم {selectedDay}
+                </div>
+                <div className="dayitems" style={{ marginTop: 6 }}>
+                  {supervisorTasks.map(renderTaskCard)}
+                </div>
+              </div>
+            )}
+
+            {/* End-of-Day Evaluation CTA Bar (Right at the bottom of the day's tasks!) */}
+            <div
+              ref={evalRef}
+              style={{
+                marginTop: 22,
+                padding: '16px 18px',
+                borderRadius: 18,
+                background: selectedDay > 6
+                  ? 'linear-gradient(135deg, #fff7ed, #fef3c7)'
+                  : 'linear-gradient(135deg, #fdf2f8, #fce7f3)',
+                border: `2px dashed ${selectedDay > 6 ? '#d97706' : 'var(--magenta)'}`,
+              }}
+            >
+              <div className="row between">
+                <div>
+                  <div style={{ fontWeight: 900, fontSize: 16.5, color: selectedDay > 6 ? '#92400e' : 'var(--plum)' }}>
+                    {selectedDay > 6
+                      ? `📋 نهاية يوم التمديد (${selectedDay}) — التقييم العلاجي الخاص بهذا اليوم`
+                      : `📋 نهاية اليوم ${selectedDay} — تقييم بائع النخبة للبائع الجديد`}
+                  </div>
+                  <div className="mini muted" style={{ marginTop: 2 }}>
+                    {dayEval
+                      ? `تم حفظ تقييم اليوم ${selectedDay} بدرجة ${dayEval.score}% (${dayEval.savedAt}). يمكنك فتحه لمراجعة العبارات السلوكية أو تعديلها.`
+                      : `بعد الانتهاء من بنود ومهام اليوم ${selectedDay} أعلاه، يضغط بائع النخبة على «قيّم اليوم» فتظهر العبارات السلوكية الخاصة بهذا اليوم.`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={selectedDay > 6 ? 'btn gold' : 'btn'}
+                  onClick={() => setShowDayEval((v) => !v)}
+                >
+                  <ClipboardCheck size={17} />
+                  {showDayEval
+                    ? `إخفاء نموذج تقييم اليوم ${selectedDay}`
+                    : dayEval
+                      ? `فتح / تعديل تقييم اليوم ${selectedDay} (${dayEval.score}%)`
+                      : `قيّم اليوم ${selectedDay} الآن`}
+                </button>
+              </div>
+            </div>
+
+            {/* Expanded Per-Day Behavioral Evaluation (Only opens when Elite clicks "قيّم اليوم") */}
+            {showDayEval && (
+              <DailyBehavioralEval
+                program={program}
+                day={selectedDay}
+                onSaveDayEval={handleSaveDaily}
+                onClose={() => setShowDayEval(false)}
+              />
+            )}
+          </div>
         )}
 
         {/* Tab 2: Scientific Supervisor Visit */}
@@ -442,92 +699,6 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
             onAddEntry={handleAddFollowUp}
             onDeleteEntry={handleDeleteFollowUp}
           />
-        )}
-
-        {/* Tab 4: 6-Day / 9-Day Plan Board */}
-        {tab === 'plan' && (
-          <div className="box">
-            <div className="row between" style={{ marginBottom: 12 }}>
-              <div className="h3" style={{ margin: 0 }}>
-                <Award size={20} color="var(--magenta)" /> تقويم وبنود خطة التدريب ({program.totalDays} أيام)
-              </div>
-              <div className="row mini">
-                <span className="owner-tag elite">النخبة</span>
-                <span className="owner-tag seller">البائع</span>
-                <span className="owner-tag supervisor">المشرف</span>
-              </div>
-            </div>
-
-            <div className="day-strip">
-              {planDays.map((d) => {
-                const tasks = PLAN_TASKS.filter((t) => t.day === d)
-                const done = tasks.filter((t) => program.taskProgress[t.id]?.done).length
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`day-pill ${planDay === d ? 'sel' : ''} ${d > 6 ? 'ext' : ''} ${done === tasks.length && tasks.length > 0 ? 'scored' : ''}`}
-                    onClick={() => setPlanDay(d)}
-                  >
-                    <span className="mini" style={{ fontWeight: 900 }}>
-                      {d > 6 ? `تمديد ${d - 6}` : `اليوم ${d}`}
-                    </span>
-                    <b>{done}/{tasks.length}</b>
-                    <small style={{ maxWidth: 105, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {DAY_TITLES[d]?.replace(/^تمديد \d · /, '')}
-                    </small>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="h3" style={{ fontSize: 20 }}>
-              اليوم {planDay}: {DAY_TITLES[planDay]}
-            </div>
-            <div className="dayitems">
-              {itemsForDay.map((it) => {
-                const pr = program.taskProgress[it.id]
-                const done = !!pr?.done
-                return (
-                  <div key={it.id} className={`ditem ${done ? 'done' : ''}`}>
-                    <button
-                      type="button"
-                      className="tick-btn"
-                      onClick={() => toggleTask(it.id, !done)}
-                    >
-                      {done ? '✓' : ''}
-                    </button>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 900, fontSize: 14.5 }}>
-                        {it.title}
-                        <span className={`owner-tag ${it.owner}`}>
-                          {it.owner === 'elite' ? 'النخبة' : it.owner === 'seller' ? 'البائع' : 'المشرف'}
-                        </span>
-                      </div>
-                      <div className="mini muted" style={{ marginTop: 2 }}>{it.details}</div>
-                      {it.kind === 'target' && it.target && (
-                        <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                          <input
-                            type="number"
-                            min={0}
-                            className="input sm"
-                            style={{ width: 76 }}
-                            value={pr?.value ?? ''}
-                            placeholder="0"
-                            onChange={(e) => {
-                              const v = Number(e.target.value)
-                              toggleTask(it.id, v >= it.target!, v)
-                            }}
-                          />
-                          <span className="mini muted">من المستهدف ({it.target})</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
         )}
       </div>
 
