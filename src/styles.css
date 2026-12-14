@@ -957,31 +957,9 @@ label.f { display: block; font-weight: 800; font-size: 13.5px; margin: 10px 0 5p
   color: var(--ink);
 }
 
-.voicebtn {
-  position: fixed;
-  bottom: 20px;
-  left: 20px;
-  z-index: 55;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 16px;
-  border-radius: 30px;
-  border: 2.5px solid var(--ink);
-  background: var(--gold-l);
-  color: var(--ink);
-  font-weight: 900;
-  font-size: 14px;
-  box-shadow: 0 4px 0 var(--ink);
-  cursor: pointer;
-  transition: transform .15s, background .15s;
-}
-.voicebtn:hover { transform: translateY(-2px); }
-.voicebtn.on { background: var(--magenta); color: #fff; }
-
 /* ---------- Full Report Print Support ---------- */
 @media print {
-  .topnav, .noprint, .band .wave, .tabs, .voicebtn { display: none !important; }
+  .topnav, .noprint, .band .wave, .tabs { display: none !important; }
   body { background: #fff !important; }
   .modal-backdrop { position: static; background: #fff; padding: 0; display: block; }
   .modal-box { border: none; box-shadow: none; max-height: none; max-width: none; padding: 0; }

@@ -11,14 +11,12 @@ import {
   Sparkles,
   UserPlus,
   Users,
-  Volume2,
-  VolumeX,
 } from 'lucide-react'
 import { EliteDndBoard } from './components/EliteDndBoard'
 import { ProgramDetail } from './components/ProgramDetail'
 import { AddEliteModal, AddSellerModal } from './components/RegisterModals'
 import { ReportsModal15 } from './components/ReportsModal15'
-import { MAX_TRAINEES_PER_MENTOR, MENTOR_INCENTIVE_SAR, VOICE_GUIDE_SCRIPT_15 } from './data/curriculum15'
+import { MAX_TRAINEES_PER_MENTOR, MENTOR_INCENTIVE_SAR } from './data/curriculum15'
 import { computeProgramMetrics, INCENTIVE_STATUS_META, JOURNEY_STATUS_META } from './data/scoring'
 import {
   buildInitialPrograms15,
@@ -119,7 +117,6 @@ export default function App() {
   const [reportProgramId, setReportProgramId] = useState<string | null>(null)
   const [showAddSeller, setShowAddSeller] = useState(false)
   const [showAddElite, setShowAddElite] = useState(false)
-  const [speaking, setSpeaking] = useState(false)
   const [toast, setToast] = useState<{ msg: string; actionLabel?: string; action?: () => void } | null>(null)
 
   useEffect(() => {
@@ -134,26 +131,6 @@ export default function App() {
     setToast({ msg, actionLabel, action })
     window.clearTimeout((window as unknown as { __t?: number }).__t)
     ;(window as unknown as { __t?: number }).__t = window.setTimeout(() => setToast(null), 5000)
-  }
-
-  function toggleVoiceGuide() {
-    if (!('speechSynthesis' in window)) {
-      notify('المتصفح لا يدعم القراءة الصوتية المباشرة — يمكنك استعراض دليل المراحل من الصفحة.')
-      return
-    }
-    if (speaking) {
-      window.speechSynthesis.cancel()
-      setSpeaking(false)
-      return
-    }
-    window.speechSynthesis.cancel()
-    const utter = new SpeechSynthesisUtterance(VOICE_GUIDE_SCRIPT_15)
-    utter.lang = 'ar-SA'
-    utter.rate = 0.96
-    utter.onend = () => setSpeaking(false)
-    utter.onerror = () => setSpeaking(false)
-    setSpeaking(true)
-    window.speechSynthesis.speak(utter)
   }
 
   function handleResetDemo() {
@@ -633,17 +610,6 @@ export default function App() {
           </main>
         </>
       )}
-
-      {/* Floating "اسمع الشرح" Voice Guide Button (Section 15) */}
-      <button
-        type="button"
-        className={`voicebtn noprint ${speaking ? 'on' : ''}`}
-        onClick={toggleVoiceGuide}
-        title="اسمع شرح رحلة التأهيل الجديدة (15 يومًا)"
-      >
-        {speaking ? <VolumeX size={16} /> : <Volume2 size={16} />}{' '}
-        {speaking ? 'إيقاف الشرح' : 'اسمع الشرح'}
-      </button>
 
       {/* Modals */}
       {showAddSeller && <AddSellerModal onClose={() => setShowAddSeller(false)} onAdd={handleAddSeller} />}
