@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Award, CalendarPlus, RefreshCw, UserPlus, X } from 'lucide-react'
+import { Award, RefreshCw, UserPlus, X } from 'lucide-react'
+import { MAX_TRAINEES_PER_MENTOR } from '../data/curriculum15'
 import { REGIONS } from '../data/seed'
-import type { EliteMentor, NewSeller, OnboardingProgram, RegionId } from '../data/types'
+import type { EliteMentor, NewSeller, OnboardingProgram15, RegionId } from '../data/types'
 
 export function AddSellerModal({
   onClose,
@@ -16,7 +17,6 @@ export function AddSellerModal({
   const [area, setArea] = useState('')
   const [homeShowroom, setHomeShowroom] = useState('')
   const [hireDate, setHireDate] = useState(new Date().toISOString().slice(0, 10))
-  const [phone, setPhone] = useState('')
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -30,7 +30,6 @@ export function AddSellerModal({
       area: area.trim() || reg.name,
       homeShowroom: homeShowroom.trim(),
       hireDate,
-      phone: phone.trim() || undefined,
     })
     onClose()
   }
@@ -40,12 +39,12 @@ export function AddSellerModal({
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="row between" style={{ marginBottom: 10 }}>
           <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserPlus size={22} color="var(--magenta)" /> إضافة بائع جديد
+            <UserPlus size={22} color="var(--magenta)" /> إضافة بائع جديد (بيانات تجريبية)
           </div>
-          <button className="btn alt sm" onClick={onClose}><X size={15} /></button>
+          <button type="button" className="btn alt sm" onClick={onClose}><X size={15} /></button>
         </div>
         <p className="muted mini" style={{ marginTop: 0 }}>
-          سيظهر البائع الجديد فورًا في قائمة كروت الانتظار جاهزًا للسحب والإفلات على كارت أي بائع نخبة في إقليمه.
+          سيظهر البائع الجديد فورًا في قائمة الانتظار جاهزًا للسحب والإفلات على كارت أي بائع نخبة متاح لبدء رحلة التأهيل (15 يومًا).
         </p>
         <form onSubmit={submit}>
           <div className="grid g2">
@@ -70,7 +69,7 @@ export function AddSellerModal({
               <input className="input" placeholder="مثال: شمال الرياض" value={area} onChange={(e) => setArea(e.target.value)} />
             </div>
             <div>
-              <label className="f">فرعه الأصلي (المعرض المعيّن عليه) *</label>
+              <label className="f">المعرض المحدد للبائع بعد التأهيل *</label>
               <input className="input" required placeholder="مثال: معرض حياة مول" value={homeShowroom} onChange={(e) => setHomeShowroom(e.target.value)} />
             </div>
             <div>
@@ -78,11 +77,9 @@ export function AddSellerModal({
               <input className="input" type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} />
             </div>
           </div>
-          <label className="f">رقم الجوال (اختياري)</label>
-          <input className="input" placeholder="05xxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} />
           <div className="row between" style={{ marginTop: 18 }}>
             <button type="button" className="btn alt" onClick={onClose}>إلغاء</button>
-            <button type="submit" className="btn">حفظ وإضافة لقائمة السحب والإفلات ✓</button>
+            <button type="submit" className="btn">حفظ وإضافة لقائمة الإسناد ✓</button>
           </div>
         </form>
       </div>
@@ -103,10 +100,10 @@ export function AddEliteModal({
   const [area, setArea] = useState('')
   const [showroomName, setShowroomName] = useState('')
   const [showroomCode, setShowroomCode] = useState(`M${Math.floor(600 + Math.random() * 90)}`)
+  const [storeManagerName, setStoreManagerName] = useState('')
   const [supervisorName, setSupervisorName] = useState('')
-  const [specialty, setSpecialty] = useState('العطور ورفع متوسط الفاتورة')
+  const [specialty, setSpecialty] = useState('العطور والعملية البيعية')
   const [avgInvoice, setAvgInvoice] = useState(520)
-  const [maxCapacity, setMaxCapacity] = useState(2)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -120,12 +117,13 @@ export function AddEliteModal({
       area: area.trim() || reg.name,
       showroomCode: showroomCode.trim() || 'M999',
       showroomName: showroomName.trim(),
+      storeManagerName: storeManagerName.trim() || 'مدير المعرض',
       supervisorName: supervisorName.trim() || reg.manager,
       avgInvoice: Number(avgInvoice) || 500,
       rating: 4.8,
       graduatedCount: 0,
-      specialty: specialty.trim() || 'التدريب الميداني الشامل',
-      maxCapacity: Math.max(1, Math.min(4, Number(maxCapacity) || 2)),
+      specialty: specialty.trim() || 'التأهيل الميداني الشامل',
+      maxCapacity: MAX_TRAINEES_PER_MENTOR,
     })
     onClose()
   }
@@ -135,17 +133,17 @@ export function AddEliteModal({
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="row between" style={{ marginBottom: 10 }}>
           <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Award size={22} color="var(--magenta)" /> تسجيل بيانات مدرب نخبة جديد
+            <Award size={22} color="var(--magenta)" /> تسجيل بيانات بائع نخبة مدرب
           </div>
-          <button className="btn alt sm" onClick={onClose}><X size={15} /></button>
+          <button type="button" className="btn alt sm" onClick={onClose}><X size={15} /></button>
         </div>
         <p className="muted mini" style={{ marginTop: 0 }}>
-          سيُنشأ له كارت نخبة فورًا تحت إقليمه مع مربع إفلات جاهز لاستقبال البائعين الجدد.
+          الحد الأقصى المعتمد للتدريب هو <b>متدربان ({MAX_TRAINEES_PER_MENTOR})</b> لكل بائع نخبة مدرب في نفس الوقت.
         </p>
         <form onSubmit={submit}>
           <div className="grid g2">
             <div>
-              <label className="f">اسم مدرب النخبة *</label>
+              <label className="f">اسم بائع النخبة المدرب *</label>
               <input className="input" required placeholder="مثال: عبدالعزيز ناصر القحطاني" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div>
@@ -165,7 +163,7 @@ export function AddEliteModal({
               <input className="input" placeholder="مثال: شمال جدة" value={area} onChange={(e) => setArea(e.target.value)} />
             </div>
             <div>
-              <label className="f">اسم المعرض / الفرع *</label>
+              <label className="f">اسم معرض التدريب *</label>
               <input className="input" required placeholder="مثال: معرض بانوراما مول" value={showroomName} onChange={(e) => setShowroomName(e.target.value)} />
             </div>
             <div>
@@ -173,29 +171,25 @@ export function AddEliteModal({
               <input className="input" value={showroomCode} onChange={(e) => setShowroomCode(e.target.value)} />
             </div>
             <div>
-              <label className="f">اسم المشرف المباشر</label>
-              <input className="input" placeholder="مثال: بندر ماجد الشمري" value={supervisorName} onChange={(e) => setSupervisorName(e.target.value)} />
+              <label className="f">اسم مدير المعرض *</label>
+              <input className="input" required placeholder="مثال: وليد صالح الدوسري" value={storeManagerName} onChange={(e) => setStoreManagerName(e.target.value)} />
+            </div>
+            <div>
+              <label className="f">اسم مشرف المبيعات *</label>
+              <input className="input" required placeholder="مثال: بندر ماجد الشمري" value={supervisorName} onChange={(e) => setSupervisorName(e.target.value)} />
             </div>
             <div>
               <label className="f">التخصص التدريبي</label>
               <input className="input" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
             </div>
             <div>
-              <label className="f">متوسط الفاتورة (ر.س)</label>
+              <label className="f">متوسط الفاتورة الاسترشادي (ر.س)</label>
               <input className="input" type="number" min={100} value={avgInvoice} onChange={(e) => setAvgInvoice(Number(e.target.value))} />
-            </div>
-            <div>
-              <label className="f">السعة القصوى للمتدربين معًا</label>
-              <select className="input" value={maxCapacity} onChange={(e) => setMaxCapacity(Number(e.target.value))}>
-                <option value={1}>1 متدرب</option>
-                <option value={2}>2 متدربين (الافتراضي)</option>
-                <option value={3}>3 متدربين</option>
-              </select>
             </div>
           </div>
           <div className="row between" style={{ marginTop: 18 }}>
             <button type="button" className="btn alt" onClick={onClose}>إلغاء</button>
-            <button type="submit" className="btn">تسجيل مدرب النخبة وإضافته للكروت ✓</button>
+            <button type="submit" className="btn">تسجيل بائع النخبة وإضافته للكروت ✓</button>
           </div>
         </form>
       </div>
@@ -209,7 +203,7 @@ export function ChangeEliteModal({
   onClose,
   onChangeElite,
 }: {
-  program: OnboardingProgram
+  program: OnboardingProgram15
   elites: EliteMentor[]
   onClose: () => void
   onChangeElite: (newEliteEmpNo: string, reason: string) => void
@@ -227,9 +221,9 @@ export function ChangeEliteModal({
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="row between" style={{ marginBottom: 8 }}>
           <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <RefreshCw size={20} color="var(--magenta)" /> تعديل بائع النخبة المكلّف بالتدريب
+            <RefreshCw size={20} color="var(--magenta)" /> تعديل بائع النخبة المكلّف بالتأهيل
           </div>
-          <button className="btn alt sm" onClick={onClose}><X size={15} /></button>
+          <button type="button" className="btn alt sm" onClick={onClose}><X size={15} /></button>
         </div>
         <div className="callout" style={{ marginBottom: 12 }}>
           البائع الجديد: <b>{program.newName}</b> · بائع النخبة الحالي: <b>{program.eliteName}</b> ({program.showroomName})
@@ -255,7 +249,7 @@ export function ChangeEliteModal({
             >
               <div>
                 <div style={{ fontWeight: 900 }}>{el.name}</div>
-                <div className="mini muted">{el.showroomName} · {el.regionName} · {el.specialty}</div>
+                <div className="mini muted">{el.showroomName} · مدير المعرض: {el.storeManagerName} · {el.regionName}</div>
               </div>
               <span className="chip y">{el.rating} ★</span>
             </button>
@@ -266,14 +260,15 @@ export function ChangeEliteModal({
         <textarea
           className="input"
           rows={2}
-          placeholder="مثال: نقل لفرع أقرب أو البحث عن أسلوب تدريب أنسب لنقاط الضعف المرصودة..."
+          placeholder="مثال: نقل لمعرض تدريب أقرب أو إعادة توزيع السعة التدريبية..."
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
 
         <div className="row between" style={{ marginTop: 16 }}>
-          <button className="btn alt" onClick={onClose}>إلغاء</button>
+          <button type="button" className="btn alt" onClick={onClose}>إلغاء</button>
           <button
+            type="button"
             className="btn"
             disabled={!selectedElite}
             onClick={() => {
@@ -281,108 +276,7 @@ export function ChangeEliteModal({
               onClose()
             }}
           >
-            اعتماد نقل التدريب للنخبة الجديد ✓
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function ExtendProgramModal({
-  program,
-  elites,
-  currentScore,
-  onClose,
-  onConfirmExtend,
-}: {
-  program: OnboardingProgram
-  elites: EliteMentor[]
-  currentScore: number
-  onClose: () => void
-  onConfirmExtend: (mode: 'same' | 'change', newEliteEmpNo: string | null, reason: string) => void
-}) {
-  const [mode, setMode] = useState<'same' | 'change'>('same')
-  const [newElite, setNewElite] = useState('')
-  const [reason, setReason] = useState(
-    currentScore < 80
-      ? `نسبة الاجتياز الحالية (${currentScore}%) أقل من حد النجاح 80% — يحتاج 3 أيام تمديد علاجي لإغلاق الفجوات.`
-      : 'تمديد 3 أيام إضافية لتعزيز الجاهزية الميدانية والوصول لمستهدف الفواتير.'
-  )
-
-  const otherElites = elites.filter((e) => e.empNo !== program.eliteEmpNo)
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="row between" style={{ marginBottom: 8 }}>
-          <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <CalendarPlus size={22} color="#b45309" /> تمديد التدريب (+3 أيام علاجية · أيام 7 و 8 و 9)
-          </div>
-          <button className="btn alt sm" onClick={onClose}><X size={15} /></button>
-        </div>
-
-        <div className="callout" style={{ marginBottom: 14 }}>
-          عند تفعيل التمديد ستُفتح <b>3 أيام إضافية (7، 8، 9)</b> بنموذج تقييم <b>مختلف ومخصص لمعالجة الفجوات</b>.
-          <br />
-          <b>هل تريد التمديد مع نفس بائع النخبة الحالي أم تغييره لبائع نخبة آخر؟</b>
-        </div>
-
-        <div className="grid g2" style={{ gap: 10, marginBottom: 14 }}>
-          <button
-            type="button"
-            className={`behavior-opt ${mode === 'same' ? 'checked' : ''}`}
-            style={{ marginTop: 0, flexDirection: 'column', gap: 4 }}
-            onClick={() => setMode('same')}
-          >
-            <div style={{ fontWeight: 900, fontSize: 15 }}>✓ التمديد مع نفس بائع النخبة</div>
-            <div className="mini muted">
-              الاستمرار مع <b>{program.eliteName}</b> في {program.showroomName} لتنفيذ خطة التصحيح.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className={`behavior-opt ${mode === 'change' ? 'checked' : ''}`}
-            style={{ marginTop: 0, flexDirection: 'column', gap: 4 }}
-            onClick={() => setMode('change')}
-          >
-            <div style={{ fontWeight: 900, fontSize: 15 }}>⇄ التمديد وتغيير بائع النخبة</div>
-            <div className="mini muted">
-              نقل البائع لبائع نخبة آخر برؤية وأسلوب تدريب مختلف خلال أيام التمديد الثلاثة.
-            </div>
-          </button>
-        </div>
-
-        {mode === 'change' && (
-          <div style={{ marginBottom: 12 }}>
-            <label className="f">اختر بائع النخبة البديل لأيام التمديد *</label>
-            <select className="input" value={newElite} onChange={(e) => setNewElite(e.target.value)}>
-              <option value="">— اختر بائع نخبة —</option>
-              {otherElites.map((el) => (
-                <option key={el.empNo} value={el.empNo}>
-                  {el.regionId === program.regionId ? '★ نفس الإقليم · ' : ''}
-                  {el.name} — {el.showroomName} ({el.regionName})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <label className="f">سبب التمديد ومحاور التركيز في الأيام الثلاثة الإضافية *</label>
-        <textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
-
-        <div className="row between" style={{ marginTop: 18 }}>
-          <button className="btn alt" onClick={onClose}>إلغاء</button>
-          <button
-            className="btn gold"
-            disabled={(mode === 'change' && !newElite) || !reason.trim()}
-            onClick={() => {
-              onConfirmExtend(mode, mode === 'change' ? newElite : null, reason.trim())
-              onClose()
-            }}
-          >
-            تفعيل تمديد 3 أيام الآن ✓
+            اعتماد نقل التأهيل للنخبة الجديد ✓
           </button>
         </div>
       </div>

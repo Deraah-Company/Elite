@@ -11,6 +11,85 @@ export interface Region {
   manager: string
 }
 
+export type UserRoleView = 'all' | 'elite' | 'supervisor' | 'training'
+
+export type JourneyStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'awaiting_final_eval'
+  | 'in_additional_training'
+  | 'awaiting_re_eval'
+  | 'passed_ready'
+  | 'failed_admin_decision'
+
+export type DayCardStatus = 'not_started' | 'in_progress' | 'completed' | 'needs_review'
+
+export type TaskExecutionStatus =
+  | 'not_done'
+  | 'explained'
+  | 'assisted'
+  | 'independent'
+  | 'needs_retraining'
+  | 'no_opportunity'
+
+export type PracticalSkillLevel = 1 | 2 | 3 | 4 | 'not_applicable'
+
+export type DisciplineAnswer = 'yes' | 'no' | 'na'
+
+export type IncentiveStatus = 'not_eligible' | 'eligible_pending_approval' | 'approved'
+
+export type AdditionalTrack = 'knowledge' | 'practical' | 'both'
+
+export type StageId = 1 | 2 | 3 | 4 | 5
+
+export type SkillCategoryKey =
+  | 'products'
+  | 'sales'
+  | 'customer_service'
+  | 'operations'
+  | 'compliance'
+
+export interface StageDef {
+  id: StageId
+  title: string
+  daysLabel: string
+  days: number[]
+  color: string
+  skillCategory: SkillCategoryKey
+}
+
+export interface OralQuestion {
+  id: string
+  bank: string
+  question: string
+  referenceAnswer?: string
+}
+
+export interface DayTaskDef {
+  id: string
+  title: string
+  section?: string
+  kind: 'training' | 'practical'
+}
+
+export interface DayCurriculumDef {
+  day: number
+  stageId: StageId
+  title: string
+  objective: string
+  skillCategory: SkillCategoryKey
+  trainingTasks: DayTaskDef[]
+  practicalTasks: DayTaskDef[]
+  academyCourses: string[]
+  expectedOutcome: string
+  importantNote?: string
+  oralQuestions: OralQuestion[]
+  practicalEvalSkills: { id: string; label: string; category: SkillCategoryKey }[]
+  isFullPracticeDay?: boolean
+  isGapDay?: boolean
+  isFinalEvalDay?: boolean
+}
+
 export interface EliteMentor {
   empNo: string
   name: string
@@ -19,12 +98,13 @@ export interface EliteMentor {
   area: string
   showroomCode: string
   showroomName: string
+  storeManagerName: string
   supervisorName: string
   avgInvoice: number
-  rating: number // out of 5
+  rating: number
   graduatedCount: number
   specialty: string
-  maxCapacity: number // default 2
+  maxCapacity: number // fixed max 2 per spec
 }
 
 export interface NewSeller {
@@ -38,111 +118,163 @@ export interface NewSeller {
   phone?: string
 }
 
-export interface PlanTaskTemplate {
-  id: number
-  day: number // 1..6 or 7..9 for extension
-  ord: number
-  kind: 'buddy' | 'policy' | 'course' | 'task' | 'target' | 'practice' | 'test' | 'remedial'
-  owner: 'elite' | 'seller' | 'supervisor'
-  title: string
-  details: string
-  courseTitle?: string
-  target?: number
-}
-
-export interface PlanTaskProgress {
-  done: boolean
-  value?: number
+export interface TaskProgressRecord {
+  status: TaskExecutionStatus
+  updatedAt?: string
   note?: string
-  doneBy?: string
-  doneAt?: string
 }
 
-// Behavioral checklist item (NO 1-5 scale!)
-export interface BehaviorOption {
-  id: string
-  text: string
-  /** If true, checking this option indicates a positive achieved behavior; if false, it's a red-flag/negative observation */
-  positive: boolean
-  /** Short warning label shown on outside card if missed (when positive) or triggered (when negative) */
-  shortIssueLabel?: string
-}
-
-export interface DailyQuestionDef {
-  id: string
-  title: string
-  subtitle?: string
-  mode: 'positive_behaviors' | 'red_flags'
-  options: BehaviorOption[]
-}
-
-export interface DayEvaluationDef {
+export interface SavedDailyEval15 {
   day: number
-  isExtension: boolean
-  title: string
-  focusBadge: string
-  description: string
-  questions: DailyQuestionDef[]
-}
-
-export interface SavedDailyEvaluation {
-  day: number
-  isExtension: boolean
-  checkedOptionIds: string[]
-  score: number // 0..100
-  note: string
-  weaknesses: string[] // human-readable weakness tags extracted from this day
-  strengths: string[]
-  author: string
   savedAt: string
+  author: string
+  // 1. الالتزام والانضباط
+  discipline: {
+    onTime: DisciplineAnswer
+    attendanceLogged: DisciplineAnswer
+    appearance: DisciplineAnswer
+    professionalBehavior: DisciplineAnswer
+    policyCompliance: DisciplineAnswer
+  }
+  // 2. الاستيعاب المعرفي
+  knowledge: {
+    comprehension: PracticalSkillLevel
+    explainOwnWords: PracticalSkillLevel
+    linkToCustomer: PracticalSkillLevel
+    academyCompleted: DisciplineAnswer
+    oralAnswered: number // 0..3
+    oralCheckedIds: string[]
+  }
+  // 3. التطبيق العملي (1..4 أو لم تتح فرصة للتقييم)
+  practicalSkills: Record<string, PracticalSkillLevel>
+  // 4. التعامل مع العملاء
+  customerHandling: {
+    greeting: PracticalSkillLevel
+    discovery: PracticalSkillLevel
+    presentation: PracticalSkillLevel
+    objections: PracticalSkillLevel
+    initiative: PracticalSkillLevel
+    feedbackAcceptance: PracticalSkillLevel
+  }
+  // 5. مؤشرات الممارسة الميدانية (ليست شروط رسوب أو تخرج)
+  practiceMetrics: {
+    customersServed: number
+    coSales: number
+    soloSales: number
+    invoicesIssued: number
+    roleplaysDone: number
+    opsExercisesDone: number
+  }
+  // 6. التغذية الراجعة
+  feedback: {
+    strengths: string
+    mainDevPoint: string
+    errorsFound: string
+    correctiveActions: string
+    nextDayFocus: string
+    additionalNotes: string
+  }
+  needsReviewFlag?: boolean
 }
 
-// Scientific Supervisor Visit (distinct from Elite mentor daily checklist!)
-export type CompetencyLevel = 0 | 1 | 2 | 3 // 0=لم يتحقق (0%), 1=بداية تطبيق (40%), 2=تطبيق معياري (75%), 3=إتقان كامل (100%)
+export interface TrainingGap {
+  id: string
+  area: string
+  description: string
+  reason: string
+  source: 'day14' | 'additional_week' | 'daily_eval' | 'supervisor'
+  beforeLevel: 1 | 2 | 3 | 4
+  requiredActivity: string
+  practicalApplication: string
+  targetOutcome: string
+  targetDate: string
+  responsible: string
+  afterLevel: 1 | 2 | 3 | 4 | null
+  status: 'open' | 'in_progress' | 'resolved'
+  notes: string
+}
 
-export interface SupervisorDomainDef {
+export interface PracticalExamAxisDef {
   id: string
   title: string
-  frameworkRef: string
-  weight: number // sums to 100
-  description: string
-  evidenceChecks: { id: string; text: string }[]
+  defaultWeight: number
+  category: SkillCategoryKey
 }
 
-export interface SavedSupervisorVisit {
+export interface TheoreticalExamAttempt {
+  attempt: 1 | 2
+  date: string
+  score: number // 0..100
+  weakAxes: string[]
+  notes: string
+  evaluatorName: string
+  passed: boolean // score >= 80
+}
+
+export interface PracticalExamAxisEntry {
+  score: number // 0..100
+  weight: number
+  notes: string
+  errors: string
+}
+
+export interface PracticalExamAttempt {
+  attempt: 1 | 2
+  date: string
+  evaluatorName: string
+  axisScores: Record<string, PracticalExamAxisEntry>
+  score: number // weighted 0..100
+  totalScore: number // alias of score
+  gapsToFix: string[]
+  notes: string
+  passed: boolean // score >= 80
+}
+
+export interface AdditionalWeekDay {
+  dayNum: number
+  title: string
+  activity: string
+  completed: boolean
+  notes: string
+}
+
+export interface AdditionalWeekPlan {
+  track: AdditionalTrack
+  startDate: string
+  totalDays: number // customizable, default 6 actual training days
+  reEvalDate: string
+  schedule: AdditionalWeekDay[]
+}
+
+export interface SupervisorFollowUpVisit {
   id: string
   date: string
   day: number
   supervisorName: string
-  visitType: 'mid_audit' | 'final_audit' | 'extension_audit'
-  domains: Record<
-    string,
-    {
-      level: CompetencyLevel
-      checkedEvidenceIds: string[]
-      finding: string
-    }
-  >
-  totalScore: number // weighted 0..100
-  recommendation: 'ready' | 'needs_coaching' | 'recommend_extension'
-  summary: string
-  actionPlan: string
-  weaknesses: string[]
-  strengths: string[]
+  observedSkills: string[]
+  mentorRegularity: 'regular' | 'needs_support' | 'irregular'
+  traineeCommitment: 'high' | 'moderate' | 'needs_attention'
+  customerParticipationLevel: 'high' | 'moderate' | 'low'
+  readinessAssessment: 'on_track' | 'needs_gap_plan' | 'ready_for_final'
+  supervisorNotes: string
+  mentorDirectives: string
+  traineeDirectives: string
+  followUpActions: string
 }
 
 export type FollowUpCategory =
-  | 'daily_eval'
-  | 'extension_eval'
-  | 'supervisor_visit'
-  | 'attendance_late'
-  | 'policy_violation'
-  | 'customer_praise'
-  | 'sales_milestone'
-  | 'coaching_note'
-  | 'mentor_change'
-  | 'program_extension'
   | 'program_assigned'
+  | 'daily_eval'
+  | 'supervisor_visit'
+  | 'gap_logged'
+  | 'final_exam_theory'
+  | 'final_exam_practical'
+  | 'additional_week_opened'
+  | 're_eval_result'
+  | 'mentor_change'
+  | 'readiness_certified'
+  | 'admin_escalation'
+  | 'general_note'
 
 export interface FollowUpEntry {
   id: string
@@ -153,28 +285,13 @@ export interface FollowUpEntry {
   summary: string
   details: string
   author: string
-  authorRole: 'elite' | 'supervisor' | 'trainer' | 'system'
-  /** Direct impact on final passing percentage! e.g. -3, -5, +2, 0 */
-  scoreImpact: number
+  authorRole: 'elite' | 'supervisor' | 'training' | 'system'
   severity: 'info' | 'positive' | 'warning' | 'critical'
-  /** Optional rich payload so clicking opens full details */
-  snapshot?: {
-    score?: number
-    checkedLabels?: string[]
-    missedLabels?: string[]
-    redFlagLabels?: string[]
-    domainScores?: { title: string; pct: number; levelLabel: string }[]
-    oldMentorName?: string
-    newMentorName?: string
-    reason?: string
-    recommendation?: string
-  }
 }
 
-export type OnboardingStatus = 'active' | 'extended' | 'passed' | 'failed'
-
-export interface OnboardingProgram {
+export interface OnboardingProgram15 {
   id: string
+  programVersion: '15-day-2027'
   newEmpNo: string
   newName: string
   homeShowroom: string
@@ -185,39 +302,96 @@ export interface OnboardingProgram {
   eliteName: string
   showroomCode: string
   showroomName: string
+  storeManagerName: string
   supervisorName: string
   startDate: string
-  currentDay: number // 1..6 (or 7..9 if extended)
-  totalDays: 6 | 9
-  status: OnboardingStatus
-  wasExtended: boolean
-  extensionReason?: string
-  extensionChangedMentor?: boolean
-  invoices: number
-  finalExamScore: number | null // 0..100
-  practicalScore: number | null // 0..100
-  taskProgress: Record<number, PlanTaskProgress>
-  dailyEvaluations: Record<number, SavedDailyEvaluation>
-  supervisorVisits: SavedSupervisorVisit[]
+  currentDay: number // 1..15
+  started: boolean
+  // Per-task execution statuses (key = task.id)
+  taskProgress: Record<string, TaskProgressRecord>
+  // Academy course completion (key = `${day}:${courseName}`)
+  academyProgress: Record<string, boolean>
+  // Per-day end-of-day evaluations (1..15)
+  dailyEvals: Record<number, SavedDailyEval15>
+  // Day 14 trial check notes
+  day14TrialReady: boolean
+  day14TrialNotes: string
+  // Open & resolved training gaps (Day 14 & Additional Week)
+  gaps: TrainingGap[]
+  // Attempt 1 Final Exams (Day 15) — strictly independent!
+  theoryExamAttempt1: TheoreticalExamAttempt | null
+  practicalExamAttempt1: PracticalExamAttempt | null
+  // Additional Week (only active if Attempt 1 failed theory, practical, or both)
+  additionalWeek: AdditionalWeekPlan | null
+  // Attempt 2 Re-Evaluations (kept completely separate from Attempt 1!)
+  theoryExamAttempt2: TheoreticalExamAttempt | null
+  practicalExamAttempt2: PracticalExamAttempt | null
+  // Certification metadata
+  certifiedAt: string | null
+  postTrainingRecommendations: string
+  // Mentor incentive (400 SAR, linked to passing both exams)
+  incentiveApproved: boolean
+  // Supervisor visits
+  supervisorVisits: SupervisorFollowUpVisit[]
+  // Follow-up activity log
   followUpLog: FollowUpEntry[]
 }
 
-export interface ScoreBreakdown {
-  dailyAvg: number | null
-  dailyWeight: number
-  supervisorAvg: number | null
-  supervisorWeight: number
-  planAndInvoicesPct: number
-  planWeight: number
-  examAndPracticalPct: number | null
-  examWeight: number
-  baseWeightedScore: number
-  followUpImpact: number // sum of scoreImpact from followUpLog (capped cleanly e.g. -25 to +15)
-  finalScore: number // 0..100
-  passThreshold: number // 80
-  isPassing: boolean
-  gapToPass: number // max(0, 80 - finalScore)
-  missingReasons: string[]
-  outsideWarnings: { label: string; severity: 'warning' | 'critical'; day?: number }[]
+export interface LegacySixDayRecord {
+  id: string
+  programVersion: '6-day-legacy'
+  newEmpNo: string
+  newName: string
+  regionName: string
+  showroomName: string
+  eliteName: string
+  supervisorName: string
+  startDate: string
+  endDate: string
+  status: 'passed' | 'extended_passed' | 'not_passed'
+  finalScore: number
+  dailyAvg: number
+  supervisorScore: number | null
+  completedItems: number
+  totalItems: number
+  notes: string
+}
+
+export interface SeparatedMetrics {
+  journeyStatus: JourneyStatus
+  completedDaysCount: number
+  dayStatuses: Record<number, { status: DayCardStatus; doneCount: number; totalCount: number; pct: number }>
+  // 1. Task & Academy Completion (strictly separate from mastery & exams)
+  completedTasksCount: number
+  totalTasksCount: number
+  taskCompletionPct: number
+  completedCoursesCount: number
+  totalCoursesCount: number
+  academyCompletionPct: number
+  // 2. Skill Mastery Levels (1..4 scaled to % excluding not_applicable)
+  skillLevels: Record<SkillCategoryKey, { avgLevel: number | null; pct: number | null; ratedCount: number; pendingCount: number }>
+  openGapsCount: number
+  resolvedGapsCount: number
+  // 3. Independent Final Exams (NEVER averaged!)
+  effectiveTheory: TheoreticalExamAttempt | null
+  effectivePractical: PracticalExamAttempt | null
+  theoryStatus: 'pending' | 'passed' | 'failed'
+  practicalStatus: 'pending' | 'passed' | 'failed'
+  additionalTrackNeeded: AdditionalTrack | null
+  needsAdditionalWeek: boolean
+  // 4. Readiness & Incentive
+  isReadyForSales: boolean
+  incentiveStatus: IncentiveStatus
+  // Summaries
   strengths: string[]
+  weakSkillsDays1To13: { day: number; label: string; level: number }[]
+  pendingEvaluationSkillsCount: number
+  practiceTotals: {
+    customersServed: number
+    coSales: number
+    soloSales: number
+    invoicesIssued: number
+    roleplaysDone: number
+    opsExercisesDone: number
+  }
 }

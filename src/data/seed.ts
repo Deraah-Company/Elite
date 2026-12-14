@@ -1,24 +1,25 @@
-import { computeDailyEvalResult, computeSupervisorVisitScore } from './scoring'
-import { DAY_EVALUATIONS } from './templates'
+import { CURRICULUM_15, DEFAULT_ADDITIONAL_WEEK_SCHEDULE, PRACTICAL_EXAM_AXES } from './curriculum15'
+import { computeWeightedPracticalScore } from './scoring'
 import type {
   EliteMentor,
+  LegacySixDayRecord,
   NewSeller,
-  OnboardingProgram,
+  OnboardingProgram15,
+  PracticalExamAttempt,
   Region,
-  SavedDailyEvaluation,
-  SavedSupervisorVisit,
+  SavedDailyEval15,
+  TaskProgressRecord,
 } from './types'
 
 export const REGIONS: Region[] = [
-  { id: 'riyadh', name: 'إقليم الرياض', manager: 'م. عبدالرحمن العتيبي' },
-  { id: 'western', name: 'إقليم الغربية', manager: 'أ. طارق الغامدي' },
-  { id: 'eastern', name: 'إقليم الشرقية', manager: 'أ. خالد الدوسري' },
-  { id: 'southern', name: 'إقليم الجنوب', manager: 'أ. سعيد القحطاني' },
-  { id: 'qassim_madinah', name: 'إقليم المدينة والقصيم', manager: 'أ. فهد الحربي' },
+  { id: 'riyadh', name: 'إقليم الرياض', manager: 'م. عبدالرحمن العتيبي (تجريبي)' },
+  { id: 'western', name: 'إقليم الغربية', manager: 'أ. طارق الغامدي (تجريبي)' },
+  { id: 'eastern', name: 'إقليم الشرقية', manager: 'أ. خالد الدوسري (تجريبي)' },
+  { id: 'southern', name: 'إقليم الجنوب', manager: 'أ. سعيد القحطاني (تجريبي)' },
+  { id: 'qassim_madinah', name: 'إقليم المدينة والقصيم', manager: 'أ. فهد الحربي (تجريبي)' },
 ]
 
 export const INITIAL_ELITES: EliteMentor[] = [
-  // Riyadh (4)
   {
     empNo: 'E101',
     name: 'عمر عبدالله الغامدي',
@@ -27,11 +28,12 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'شمال الرياض',
     showroomCode: 'M102',
     showroomName: 'معرض النخيل مول – الرياض',
+    storeManagerName: 'وليد صالح الدوسري',
     supervisorName: 'بندر ماجد الشمري',
     avgInvoice: 540,
     rating: 4.9,
     graduatedCount: 11,
-    specialty: 'العطور الفاخرة ورفع متوسط الفاتورة',
+    specialty: 'العطور والعملية البيعية',
     maxCapacity: 2,
   },
   {
@@ -42,6 +44,7 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'وسط الرياض',
     showroomCode: 'M105',
     showroomName: 'معرض الرياض بارك',
+    storeManagerName: 'ماجد ناصر العتيبي',
     supervisorName: 'بندر ماجد الشمري',
     avgInvoice: 515,
     rating: 4.8,
@@ -57,11 +60,12 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'شرق الرياض',
     showroomCode: 'M107',
     showroomName: 'معرض العثيم مول – خريص',
+    storeManagerName: 'عادل راشد الحربي',
     supervisorName: 'تركي سعد العنزي',
     avgInvoice: 495,
     rating: 4.7,
     graduatedCount: 7,
-    specialty: 'تحريك الأصناف الراكدة وتجربة العملاء',
+    specialty: 'تجربة العملاء والأصناف ذات الأولوية',
     maxCapacity: 2,
   },
   {
@@ -72,15 +76,14 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'جنوب الرياض',
     showroomCode: 'M112',
     showroomName: 'معرض القصر مول – الرياض',
+    storeManagerName: 'منى خالد السبيعي',
     supervisorName: 'تركي سعد العنزي',
     avgInvoice: 560,
     rating: 4.9,
     graduatedCount: 13,
-    specialty: 'الاكسسوار النسائي وبناء الولاء',
+    specialty: 'الإكسسوارات وبناء الولاء',
     maxCapacity: 2,
   },
-
-  // Western (3)
   {
     empNo: 'E201',
     name: 'يوسف سعد السبيعي',
@@ -89,6 +92,7 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'شمال جدة',
     showroomCode: 'M201',
     showroomName: 'معرض رد سي مول – جدة',
+    storeManagerName: 'خالد حسن الزهراني',
     supervisorName: 'نايف خالد الزهراني',
     avgInvoice: 530,
     rating: 4.9,
@@ -104,30 +108,14 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'وسط جدة',
     showroomCode: 'M204',
     showroomName: 'معرض العرب مول – جدة',
+    storeManagerName: 'عبير محمد المالكي',
     supervisorName: 'نايف خالد الزهراني',
     avgInvoice: 505,
     rating: 4.8,
     graduatedCount: 8,
-    specialty: 'العطور النيش ومكافآتي',
+    specialty: 'عطور النيش وبرنامج مكافآتي',
     maxCapacity: 2,
   },
-  {
-    empNo: 'E203',
-    name: 'ماجد بندر الزهراني',
-    regionId: 'western',
-    regionName: 'إقليم الغربية',
-    area: 'مكة والطائف',
-    showroomCode: 'M209',
-    showroomName: 'معرض مكة مول',
-    supervisorName: 'فهد علي القرشي',
-    avgInvoice: 585,
-    rating: 5.0,
-    graduatedCount: 14,
-    specialty: 'المواسم والعود والبيع السريع',
-    maxCapacity: 2,
-  },
-
-  // Eastern (2)
   {
     empNo: 'E301',
     name: 'سلطان خالد القحطاني',
@@ -136,30 +124,14 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'الخبر والظهران',
     showroomCode: 'M301',
     showroomName: 'معرض الظهران مول',
+    storeManagerName: 'طلال فهد الدوسري',
     supervisorName: 'مشعل فهد السبيعي',
     avgInvoice: 525,
     rating: 4.8,
     graduatedCount: 9,
-    specialty: 'الهرم العطري والبيع الاستشاري',
+    specialty: 'الهرم العطري والبيع التكميلي',
     maxCapacity: 2,
   },
-  {
-    empNo: 'E302',
-    name: 'نورة فهد العتيبي',
-    regionId: 'eastern',
-    regionName: 'إقليم الشرقية',
-    area: 'الدمام والأحساء',
-    showroomCode: 'M305',
-    showroomName: 'معرض النخيل مول – الدمام',
-    supervisorName: 'مشعل فهد السبيعي',
-    avgInvoice: 490,
-    rating: 4.7,
-    graduatedCount: 6,
-    specialty: 'أطقم الهدايا وتقييمات جوجل',
-    maxCapacity: 2,
-  },
-
-  // Southern (2)
   {
     empNo: 'E401',
     name: 'أحمد سعيد الشهراني',
@@ -168,30 +140,14 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'عسير وأبها',
     showroomCode: 'M401',
     showroomName: 'معرض الراشد مول – أبها',
+    storeManagerName: 'محمد يحيى عسيري',
     supervisorName: 'عادل حسن عسيري',
     avgInvoice: 480,
     rating: 4.8,
     graduatedCount: 8,
-    specialty: 'العود والبخور والضيافة',
+    specialty: 'العود والبخور وتجربة العملاء',
     maxCapacity: 2,
   },
-  {
-    empNo: 'E402',
-    name: 'مشاري محمد الأسمري',
-    regionId: 'southern',
-    regionName: 'إقليم الجنوب',
-    area: 'خميس مشيط وجازان',
-    showroomCode: 'M404',
-    showroomName: 'معرض كادي مول – جازان',
-    supervisorName: 'عادل حسن عسيري',
-    avgInvoice: 465,
-    rating: 4.6,
-    graduatedCount: 5,
-    specialty: 'العمليات التشغيلية ونظام البيع',
-    maxCapacity: 2,
-  },
-
-  // Qassim & Madinah (2)
   {
     empNo: 'E501',
     name: 'خالد إبراهيم الرشيدي',
@@ -200,31 +156,16 @@ export const INITIAL_ELITES: EliteMentor[] = [
     area: 'القصيم وبريدة',
     showroomCode: 'M501',
     showroomName: 'معرض العثيم مول – بريدة',
+    storeManagerName: 'صالح عبدالعزيز التميمي',
     supervisorName: 'سلمان صالح التميمي',
     avgInvoice: 510,
     rating: 4.8,
     graduatedCount: 7,
-    specialty: 'خطوات البيع الست والانضباط التشغيلي',
-    maxCapacity: 2,
-  },
-  {
-    empNo: 'E502',
-    name: 'لمى عبدالعزيز الحربي',
-    regionId: 'qassim_madinah',
-    regionName: 'إقليم المدينة والقصيم',
-    area: 'المدينة المنورة',
-    showroomCode: 'M503',
-    showroomName: 'معرض النور مول – المدينة',
-    supervisorName: 'سلمان صالح التميمي',
-    avgInvoice: 545,
-    rating: 4.9,
-    graduatedCount: 10,
-    specialty: 'العطور الشرقية وخدمة الزوار',
+    specialty: 'شاشة المعارض والانضباط التشغيلي',
     maxCapacity: 2,
   },
 ]
 
-// Unassigned New Sellers waiting in the Drag-and-Drop pool!
 export const INITIAL_NEW_SELLERS: NewSeller[] = [
   {
     empNo: 'N901',
@@ -233,8 +174,7 @@ export const INITIAL_NEW_SELLERS: NewSeller[] = [
     regionName: 'إقليم الرياض',
     area: 'شمال الرياض',
     homeShowroom: 'معرض غرناطة مول',
-    hireDate: '2026-12-10',
-    phone: '0551234901',
+    hireDate: '2026-12-12',
   },
   {
     empNo: 'N902',
@@ -242,9 +182,8 @@ export const INITIAL_NEW_SELLERS: NewSeller[] = [
     regionId: 'riyadh',
     regionName: 'إقليم الرياض',
     area: 'وسط الرياض',
-    homeShowroom: 'كشك لوسو – الرياض جاليري',
-    hireDate: '2026-12-11',
-    phone: '0551234902',
+    homeShowroom: 'معرض الرياض جاليري',
+    hireDate: '2026-12-13',
   },
   {
     empNo: 'N903',
@@ -253,8 +192,7 @@ export const INITIAL_NEW_SELLERS: NewSeller[] = [
     regionName: 'إقليم الغربية',
     area: 'شمال جدة',
     homeShowroom: 'معرض الأندلس مول – جدة',
-    hireDate: '2026-12-09',
-    phone: '0551234903',
+    hireDate: '2026-12-11',
   },
   {
     empNo: 'N904',
@@ -264,7 +202,6 @@ export const INITIAL_NEW_SELLERS: NewSeller[] = [
     area: 'الدمام',
     homeShowroom: 'معرض العثيم مول – الدمام',
     hireDate: '2026-12-12',
-    phone: '0551234904',
   },
   {
     empNo: 'N905',
@@ -273,659 +210,648 @@ export const INITIAL_NEW_SELLERS: NewSeller[] = [
     regionName: 'إقليم الجنوب',
     area: 'أبها',
     homeShowroom: 'معرض عسير مول',
-    hireDate: '2026-12-11',
-    phone: '0551234905',
-  },
-  {
-    empNo: 'N906',
-    name: 'نواف حمد العنزي',
-    regionId: 'qassim_madinah',
-    regionName: 'إقليم المدينة والقصيم',
-    area: 'بريدة',
-    homeShowroom: 'معرض النخيل بلازا – بريدة',
     hireDate: '2026-12-12',
-    phone: '0551234906',
-  },
-  {
-    empNo: 'N907',
-    name: 'شهد خالد المالكي',
-    regionId: 'western',
-    regionName: 'إقليم الغربية',
-    area: 'الطائف',
-    homeShowroom: 'معرض جوري مول – الطائف',
-    hireDate: '2026-12-13',
-    phone: '0551234907',
   },
 ]
 
-function makeDailyEval(
+function markDaysTasks(upToDay: number, status: TaskProgressRecord['status'] = 'independent'): Record<string, TaskProgressRecord> {
+  const rec: Record<string, TaskProgressRecord> = {}
+  for (const d of CURRICULUM_15) {
+    if (d.day > upToDay) continue
+    for (const t of [...d.trainingTasks, ...d.practicalTasks]) {
+      rec[t.id] = { status, updatedAt: '2026-12-12' }
+    }
+  }
+  return rec
+}
+
+function markAcademyUpTo(upToDay: number): Record<string, boolean> {
+  const rec: Record<string, boolean> = {}
+  for (const d of CURRICULUM_15) {
+    if (d.day > upToDay) continue
+    for (const c of d.academyCourses) {
+      rec[`${d.day}:${c}`] = true
+    }
+  }
+  return rec
+}
+
+function makeEval(
   day: number,
-  checkedIds: string[],
-  note: string,
   author: string,
-  savedAt: string
-): SavedDailyEvaluation {
-  const def = DAY_EVALUATIONS[day]
-  const res = computeDailyEvalResult(def, checkedIds)
+  level: 1 | 2 | 3 | 4,
+  opts?: {
+    date?: string
+    strengths?: string
+    devPoint?: string
+    notApplicableFirstSkill?: boolean
+    customersServed?: number
+    coSales?: number
+    soloSales?: number
+    invoices?: number
+  }
+): SavedDailyEval15 {
+  const def = CURRICULUM_15.find((d) => d.day === day)!
+  const practicalSkills: SavedDailyEval15['practicalSkills'] = {}
+  def.practicalEvalSkills.forEach((sk, idx) => {
+    practicalSkills[sk.id] = opts?.notApplicableFirstSkill && idx === 0 ? 'not_applicable' : level
+  })
+
   return {
     day,
-    isExtension: def.isExtension,
-    checkedOptionIds: checkedIds,
-    score: res.score,
-    note,
-    weaknesses: res.weaknesses,
-    strengths: res.strengths,
+    savedAt: opts?.date || `2026-12-${String(Math.min(14, day)).padStart(2, '0')} 21:30`,
     author,
-    savedAt,
+    discipline: {
+      onTime: 'yes',
+      attendanceLogged: 'yes',
+      appearance: 'yes',
+      professionalBehavior: 'yes',
+      policyCompliance: 'yes',
+    },
+    knowledge: {
+      comprehension: level,
+      explainOwnWords: level,
+      linkToCustomer: level,
+      academyCompleted: def.academyCourses.length > 0 ? 'yes' : 'na',
+      oralAnswered: level >= 3 ? 3 : 2,
+      oralCheckedIds: def.oralQuestions.slice(0, level >= 3 ? 3 : 2).map((q) => q.id),
+    },
+    practicalSkills,
+    customerHandling: {
+      greeting: level,
+      discovery: day >= 3 ? level : 'not_applicable',
+      presentation: day >= 2 ? level : 'not_applicable',
+      objections: day >= 7 ? level : 'not_applicable',
+      initiative: level,
+      feedbackAcceptance: Math.min(4, level + 1) as 1 | 2 | 3 | 4,
+    },
+    practiceMetrics: {
+      customersServed: opts?.customersServed ?? 5,
+      coSales: opts?.coSales ?? 2,
+      soloSales: opts?.soloSales ?? (day >= 7 ? 2 : 0),
+      invoicesIssued: opts?.invoices ?? (day >= 9 ? 2 : 0),
+      roleplaysDone: 2,
+      opsExercisesDone: day >= 9 ? 3 : 1,
+    },
+    feedback: {
+      strengths: opts?.strengths || 'التزام جيد وتفاعل إيجابي مع التوجيه اليومي.',
+      mainDevPoint: opts?.devPoint || 'زيادة الثقة في استكشاف الاحتياجات وتنويع الترشيح.',
+      errorsFound: level <= 2 ? 'تردد أثناء العرض وطلب مساعدة مباشرة من بائع النخبة.' : '',
+      correctiveActions: level <= 2 ? 'إعادة تمثيل الدور وتوضيح الخطوات الصحيحة.' : '',
+      nextDayFocus: 'مواصلة التطبيق الميداني ورفع الاستقلالية.',
+      additionalNotes: '',
+    },
+    needsReviewFlag: level === 1,
   }
 }
 
-function makeSupVisit(
-  id: string,
+function makePracticalAttempt(
+  attempt: 1 | 2,
   date: string,
-  day: number,
-  supervisorName: string,
-  visitType: SavedSupervisorVisit['visitType'],
-  domains: SavedSupervisorVisit['domains'],
-  recommendation: SavedSupervisorVisit['recommendation'],
-  summary: string,
-  actionPlan: string
-): SavedSupervisorVisit {
-  const res = computeSupervisorVisitScore(domains)
+  evaluatorName: string,
+  scoresByAxis: Record<string, number>,
+  notes: string,
+  gapsToFix: string[]
+): PracticalExamAttempt {
+  const axisScores: PracticalExamAttempt['axisScores'] = {}
+  for (const ax of PRACTICAL_EXAM_AXES) {
+    axisScores[ax.id] = {
+      score: scoresByAxis[ax.id] ?? 80,
+      weight: ax.defaultWeight,
+      notes: '',
+      errors: (scoresByAxis[ax.id] ?? 80) < 75 ? 'يحتاج إلى تقوية ميدانية' : '',
+    }
+  }
+  const totalScore = computeWeightedPracticalScore(axisScores)
   return {
-    id,
+    attempt,
     date,
-    day,
-    supervisorName,
-    visitType,
-    domains,
-    totalScore: res.totalScore,
-    recommendation,
-    summary,
-    actionPlan,
-    weaknesses: res.weaknesses,
-    strengths: res.strengths,
+    evaluatorName,
+    axisScores,
+    score: totalScore,
+    totalScore,
+    gapsToFix,
+    notes,
+    passed: totalScore >= 80,
   }
 }
 
-export function buildInitialPrograms(): OnboardingProgram[] {
-  // Program 1: سلطان بندر السبيعي — Active Day 5, Currently 71% (Below 80% warning! Has tardiness + missed pyramid + negative follow-up)
-  const p1d1 = makeDailyEval(
-    1,
-    ['d1_ontime', 'd1_uniform', 'd1_videos', 'd1_policy', 'd1_map', 'd1_accounts', 'd1_notes', 'd1_questions', 'd1_feedback', 'd1_energy', 'd1_oral'],
-    'بداية جيدة وحماس ملحوظ، حفظ أقسام المعرض بسرعة.',
-    'عمر عبدالله الغامدي',
-    '2026-12-10 21:30'
-  )
-  const p1d2 = makeDailyEval(
-    2,
-    ['d2_uniform', 'd2_policy', 'd2_tester', 'd2_cosell', 'd2_feedback', 'd2_energy', 'd2_rf_late'],
-    'تأخر 20 دقيقة عن بداية الوردية ولم يُكمل فيديوهات اليوم الثاني، ويحتاج تقوية في شرح الهرم العطري والأصناف الراكدة.',
-    'عمر عبدالله الغامدي',
-    '2026-12-11 21:45'
-  )
-  const p1d3 = makeDailyEval(
-    3,
-    ['d3_ontime', 'd3_uniform', 'd3_videos', 'd3_policy', 'd3_oud', 'd3_gift', 'd3_feedback', 'd3_proactive', 'd3_energy'],
-    'تحسن الانضباط اليوم، لكنه لم يصدر أول فاتورة مستقلة بعد ويحتاج ثقة أكثر في تبخير العود.',
-    'عمر عبدالله الغامدي',
-    '2026-12-12 22:00'
-  )
-  const p1d4 = makeDailyEval(
-    4,
-    ['d4_ontime', 'd4_uniform', 'd4_videos', 'd4_policy', 'd4_shift', 'd4_stock', 'd4_feedback', 'd4_oral'],
-    'لا يزال يتردد على شاشة نظام البيع ونسي تسجيل العميل في برنامج مكافآتي.',
-    'عمر عبدالله الغامدي',
-    '2026-12-13 21:50'
-  )
+export function buildInitialPrograms15(): OnboardingProgram15[] {
+  // 1. سلطان بندر السبيعي — Day 14 (In Progress, realistic mixed skills, open gaps, pending "لم تتح فرصة للتقييم" skill)
+  const p1Tasks = markDaysTasks(13, 'independent')
+  p1Tasks['d7_p3'] = { status: 'needs_retraining', updatedAt: '2026-12-07' }
+  p1Tasks['d9_p4'] = { status: 'assisted', updatedAt: '2026-12-09' }
+  p1Tasks['d10_p3'] = { status: 'no_opportunity', updatedAt: '2026-12-10' }
+  p1Tasks['d14_t1'] = { status: 'assisted', updatedAt: '2026-12-14' }
 
-  const p1Sup = makeSupVisit(
-    'SV-101',
-    '2026-12-13 18:15',
-    4,
-    'بندر ماجد الشمري',
-    'mid_audit',
-    {
-      product_mastery: {
-        level: 1,
-        checkedEvidenceIds: ['pm_2'],
-        finding: 'يميز أنواع العود جيدًا لكنه ارتبك في شرح قلب وقاعدة عطرين أساسيين ولم يذكر الأصناف الراكدة.',
-      },
-      sales_transfer: {
-        level: 2,
-        checkedEvidenceIds: ['st_1', 'st_2'],
-        finding: 'الترحيب ممتاز ولغة الجسد إيجابية، يحتاج جرأة أكبر في الإغلاق ورفع الفاتورة.',
-      },
-      ops_accuracy: {
-        level: 1,
-        checkedEvidenceIds: ['op_3'],
-        finding: 'توقف مرتين أثناء إصدار الفاتورة ونسي خطوة مكافآتي.',
-      },
-      brand_compliance: {
-        level: 2,
-        checkedEvidenceIds: ['bc_2', 'bc_3'],
-        finding: 'المظهر والزي ممتازان، لكن تم رصد تأخير واحد في اليوم الثاني.',
-      },
-      autonomy_readiness: {
-        level: 2,
-        checkedEvidenceIds: ['ar_2'],
-        finding: 'تقبّل التوجيه العلمي فورًا ووعد بتعويض الفواتير في اليوم الخامس والسادس.',
-      },
-    },
-    'needs_coaching',
-    'البائع يمتلك قبولًا ممتازًا لدى العملاء لكنه يحتاج تكثيفًا عمليًا على نظام البيع والأصناف الراكدة قبل اليوم السادس حتى لا ينخفض عن 80%.',
-    'تمثيل 3 مواقف اعتراض سعر غدًا + إصدار 3 فواتير مستقلة مع تسجيل مكافآتي.'
-  )
+  const p1Evals: Record<number, SavedDailyEval15> = {}
+  for (let d = 1; d <= 13; d++) {
+    const lvl: 1 | 2 | 3 | 4 = d === 7 || d === 9 ? 2 : d === 13 ? 3 : d <= 6 ? 3 : 3
+    p1Evals[d] = makeEval(d, 'عمر عبدالله الغامدي', lvl, {
+      notApplicableFirstSkill: d === 10, // demonstrates "لم تتح فرصة للتقييم" NOT counted as 0!
+      strengths: d === 2 ? 'وصف مميز للهرم العطري وتركيزات العطور' : undefined,
+      devPoint: d === 7 ? 'التعامل مع اعتراض السعر وإغلاق البيع بثقة' : d === 9 ? 'السرعة في شاشة المعارض وإضافة مكافآتي' : undefined,
+    })
+  }
 
-  // Program 2: عبدالله بندر الشمري — Active Day 6, Currently 89% (Ready to Graduate! Green!)
-  const p2d1 = makeDailyEval(
-    1,
-    ['d1_ontime', 'd1_uniform', 'd1_videos', 'd1_policy', 'd1_map', 'd1_accounts', 'd1_notes', 'd1_questions', 'd1_feedback', 'd1_proactive', 'd1_energy', 'd1_oral'],
-    'التزام مثالي من أول دقيقة، تدوين ملاحظات احترافي وحماس عالٍ.',
-    'عبدالله ماجد المطيري',
-    '2026-12-09 21:15'
-  )
-  const p2d2 = makeDailyEval(
-    2,
-    ['d2_ontime', 'd2_uniform', 'd2_videos', 'd2_policy', 'd2_pyramid', 'd2_tester', 'd2_slow', 'd2_cosell', 'd2_feedback', 'd2_proactive', 'd2_energy', 'd2_oral'],
-    'أتقن الهرم العطري وربط 5 أصناف راكدة بسلاسة مذهلة.',
-    'عبدالله ماجد المطيري',
-    '2026-12-10 21:20'
-  )
-  const p2d3 = makeDailyEval(
-    3,
-    ['d3_ontime', 'd3_uniform', 'd3_videos', 'd3_policy', 'd3_oud', 'd3_bakhoor', 'd3_gift', 'd3_inv1', 'd3_feedback', 'd3_energy', 'd3_oral'],
-    'أصدر أول فاتورة مستقلة بقيمة 680 ريال مع تغليف هدية مرتب جدًا.',
-    'عبدالله ماجد المطيري',
-    '2026-12-11 21:30'
-  )
-  const p2d4 = makeDailyEval(
-    4,
-    ['d4_ontime', 'd4_uniform', 'd4_videos', 'd4_policy', 'd4_shift', 'd4_pos', 'd4_stock', 'd4_loyalty', 'd4_feedback', 'd4_proactive', 'd4_energy', 'd4_oral'],
-    'سرعة عالية في استيعاب نظام البيع وإجراءات الجرد ومكافآتي.',
-    'عبدالله ماجد المطيري',
-    '2026-12-12 21:10'
-  )
-  const p2d5 = makeDailyEval(
-    5,
-    ['d5_ontime', 'd5_uniform', 'd5_videos', 'd5_policy', 'd5_greet', 'd5_options', 'd5_objection', 'd5_close_rev', 'd5_feedback', 'd5_proactive', 'd5_energy', 'd5_oral'],
-    'أداء يضاهي بائع خبرة، حصل على تقييم جوجل 5 نجوم بالاسم!',
-    'عبدالله ماجد المطيري',
-    '2026-12-13 21:40'
-  )
+  // 2. عبدالله بندر الشمري — Passed Ready (Theory 88% + Practical 87% -> Ready for Sales! Incentive Eligible!)
+  const p2Tasks = markDaysTasks(15, 'independent')
+  const p2Evals: Record<number, SavedDailyEval15> = {}
+  for (let d = 1; d <= 14; d++) {
+    p2Evals[d] = makeEval(d, 'عبدالله ماجد المطيري', 4, {
+      strengths: d === 8 ? 'تطبيق ممتاز للبيع التكميلي وتجربة عملاء استثنائية' : 'استقلالية كاملة ودقة في التنفيذ',
+      devPoint: 'الاستمرار في متابعة المؤشرات عبر ERM بعد الانتقال للمعرض',
+    })
+  }
 
-  const p2Sup = makeSupVisit(
-    'SV-201',
-    '2026-12-14 13:30',
-    6,
-    'بندر ماجد الشمري',
-    'final_audit',
-    {
-      product_mastery: {
-        level: 3,
-        checkedEvidenceIds: ['pm_1', 'pm_2', 'pm_3'],
-        finding: 'أجاب بثقة كاملة عن كل الأسئلة العشوائية وربط الأصناف الراكدة بذكاء.',
-      },
-      sales_transfer: {
-        level: 3,
-        checkedEvidenceIds: ['st_1', 'st_2', 'st_3'],
-        finding: 'لوحظ مع عميل حقيقي: استكشاف احتياج ممتاز، عرض 3 خيارات، وأغلق فاتورة مع مكمل.',
-      },
-      ops_accuracy: {
-        level: 2,
-        checkedEvidenceIds: ['op_1', 'op_2', 'op_3'],
-        finding: 'أصدر الفاتورة وسجّل العميل في مكافآتي بدون أي خطأ.',
-      },
-      brand_compliance: {
-        level: 3,
-        checkedEvidenceIds: ['bc_1', 'bc_2', 'bc_3'],
-        finding: 'انضباط ومظهر مثاليان.',
-      },
-      autonomy_readiness: {
-        level: 3,
-        checkedEvidenceIds: ['ar_1', 'ar_2', 'ar_3'],
-        finding: 'جاهز تمامًا للاستقلال والعودة لفرعه.',
-      },
-    },
-    'ready',
-    'نموذج متميز لنجاح برنامج 6 أيام مع النخبة — جاهز للتخرّج الفوري.',
-    'اعتماد التخرّج وتفعيل متابعة 30/60/90.'
-  )
+  // 3. هند تركي الغامدي — In Additional Training Week (Track 2: Passed Theory 86%, Failed Practical 74% -> Additional Week!)
+  const p3Tasks = markDaysTasks(14, 'independent')
+  const p3Evals: Record<number, SavedDailyEval15> = {}
+  for (let d = 1; d <= 14; d++) {
+    p3Evals[d] = makeEval(d, 'سارة محمد الدوسري', d === 7 || d === 8 ? 2 : 3)
+  }
 
-  // Program 3: هند تركي الغامدي — Extended 3 Days (Day 7 of 9), switched mentor to سارة محمد الدوسري, currently 76% (improving!)
-  const p3d5 = makeDailyEval(
-    5,
-    ['d5_ontime', 'd5_uniform', 'd5_videos', 'd5_policy', 'd5_greet', 'd5_options', 'd5_feedback'],
-    'تردد واضح عند اعتراض السعر ولم تطلب الإغلاق بثقة.',
-    'فيصل فهد الشمري',
-    '2026-12-11 21:30'
-  )
-  const p3d6 = makeDailyEval(
-    6,
-    ['d6_ontime', 'd6_uniform', 'd6_videos', 'd6_policy', 'd6_oral10', 'd6_feedback', 'd6_energy'],
-    'نجحت شفهيًا لكنها حققت 3 فواتير فقط واحتاجت تدخل النخبة مع عميلين؛ نوصي بالتمديد 3 أيام.',
-    'فيصل فهد الشمري',
-    '2026-12-12 22:00'
-  )
-  const p3d7 = makeDailyEval(
-    7,
-    ['d7_punctual', 'd7_ack', 'd7_courses_done', 'd7_drill_prod', 'd7_drill_role', 'd7_drill_sys'],
-    'استجابة رائعة بعد تغيير بائع النخبة — أغلقت كامل ثغرات التردد في 3 تمثيلات أدوار مكثفة.',
-    'سارة محمد الدوسري',
-    '2026-12-13 21:25'
-  )
+  // 4. مشعل نايف الحربي — Awaiting Final Eval (Theory recorded 84%, Practical NOT recorded yet -> strictly awaiting_final_eval!)
+  const p4Tasks = markDaysTasks(14, 'independent')
+  const p4Evals: Record<number, SavedDailyEval15> = {}
+  for (let d = 1; d <= 14; d++) {
+    p4Evals[d] = makeEval(d, 'يوسف سعد السبيعي', 3)
+  }
 
-  const p3Sup = makeSupVisit(
-    'SV-301',
-    '2026-12-12 19:00',
-    6,
-    'تركي سعد العنزي',
-    'final_audit',
-    {
-      product_mastery: {
-        level: 2,
-        checkedEvidenceIds: ['pm_1', 'pm_2'],
-        finding: 'معرفة منتجية جيدة لكنها تتردد في اقتراح المكملات.',
-      },
-      sales_transfer: {
-        level: 1,
-        checkedEvidenceIds: ['st_1'],
-        finding: 'انسحبت سريعًا عند أول اعتراض على السعر دون إبراز القيمة.',
-      },
-      ops_accuracy: {
-        level: 2,
-        checkedEvidenceIds: ['op_1', 'op_3'],
-        finding: 'جيدة على النظام، تحتاج تذكيرًا بطلب تقييم جوجل.',
-      },
-      brand_compliance: {
-        level: 3,
-        checkedEvidenceIds: ['bc_1', 'bc_2', 'bc_3'],
-        finding: 'انضباط ومظهر ممتازان دون أي مخالفات.',
-      },
-      autonomy_readiness: {
-        level: 1,
-        checkedEvidenceIds: ['ar_1', 'ar_2'],
-        finding: 'تمت التوصية بالتمديد 3 أيام مع تغيير بائع النخبة لتعزيز الثقة في الإغلاق.',
-      },
-    },
-    'recommend_extension',
-    'انضباط ومعرفة ممتازان، لكن المهارة البيعية عند الاعتراضات تحتاج 3 أيام تمديد مركزة.',
-    'تمديد 3 أيام مع النخبة سارة الدوسري والتركيز على الإغلاق ومواجهة الاعتراضات.'
-  )
-
-  // Program 4: مشعل نايف الحربي — Active Day 4 in Western region, Currently 55% (Red Alert! Multiple policy/attendance issues)
-  const p4d1 = makeDailyEval(
-    1,
-    ['d1_uniform', 'd1_map', 'd1_accounts', 'd1_rf_late'],
-    'تأخر 35 دقيقة أول يوم ولم يُنهِ فيديوهات اليوم الأول.',
-    'يوسف سعد السبيعي',
-    '2026-12-11 22:10'
-  )
-  const p4d2 = makeDailyEval(
-    2,
-    ['d2_ontime', 'd2_uniform', 'd2_tester', 'd2_feedback', 'd2_rf_phone'],
-    'تم رصده يستخدم الجوال أمام عميل وتم تنبيهه فورًا.',
-    'يوسف سعد السبيعي',
-    '2026-12-12 22:05'
-  )
-  const p4d3 = makeDailyEval(
-    3,
-    ['d3_uniform', 'd3_oud', 'd3_energy', 'd3_rf_late', 'd3_rf_ignore'],
-    'تأخير متكرر وتجاهل الترحيب بعميلين في وقت الذروة.',
-    'يوسف سعد السبيعي',
-    '2026-12-13 22:15'
-  )
+  // 5. نورة سعيد القحطاني — Day 4 (Early stage: Product Knowledge, with Day 3 needing review)
+  const p5Tasks = markDaysTasks(3, 'independent')
+  p5Tasks['d3_p4'] = { status: 'needs_retraining', updatedAt: '2026-12-13' }
+  p5Tasks['d4_t1'] = { status: 'explained', updatedAt: '2026-12-14' }
+  p5Tasks['d4_t2'] = { status: 'explained', updatedAt: '2026-12-14' }
 
   return [
     {
-      id: 'OB-1001',
+      id: 'OB15-1001',
+      programVersion: '15-day-2027',
       newEmpNo: 'N801',
       newName: 'سلطان بندر السبيعي',
       homeShowroom: 'معرض بانوراما مول – الرياض',
       regionId: 'riyadh',
       regionName: 'إقليم الرياض',
-      hireDate: '2026-12-08',
+      hireDate: '2026-11-28',
       eliteEmpNo: 'E101',
       eliteName: 'عمر عبدالله الغامدي',
       showroomCode: 'M102',
       showroomName: 'معرض النخيل مول – الرياض',
+      storeManagerName: 'وليد صالح الدوسري',
       supervisorName: 'بندر ماجد الشمري',
-      startDate: '2026-12-10',
-      currentDay: 5,
-      totalDays: 6,
-      status: 'active',
-      wasExtended: false,
-      invoices: 2,
-      finalExamScore: null,
-      practicalScore: 72,
-      taskProgress: {
-        1: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-10' },
-        2: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-10' },
-        3: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-10' },
-        4: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-10' },
-        5: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-10' },
-        6: { done: true, value: 5, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-10' },
-        7: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-11' },
-        8: { done: false, note: 'لم يُتم حفظ الأصناف الراكدة بعد' },
-        9: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-11' },
-        10: { done: false },
-        11: { done: true, value: 3, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-11' },
-        12: { done: true, value: 3, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-11' },
-        13: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-12' },
-        14: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-12' },
-        15: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-12' },
-        16: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-12' },
-        17: { done: true, value: 1, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-12' },
-        18: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-13' },
-        19: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-13' },
-        20: { done: false },
-        21: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-13' },
-        22: { done: true, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-13' },
-        23: { done: true, value: 2, doneBy: 'سلطان بندر السبيعي', doneAt: '2026-12-13' },
-        24: { done: true, doneBy: 'عمر عبدالله الغامدي', doneAt: '2026-12-14' },
-      },
-      dailyEvaluations: { 1: p1d1, 2: p1d2, 3: p1d3, 4: p1d4 },
-      supervisorVisits: [p1Sup],
+      startDate: '2026-12-01',
+      currentDay: 14,
+      started: true,
+      taskProgress: p1Tasks,
+      academyProgress: markAcademyUpTo(12),
+      dailyEvals: p1Evals,
+      day14TrialReady: false,
+      day14TrialNotes: 'يجري العمل على إغلاق فجوتي التعامل مع الاعتراضات وشاشة المعارض قبل تقييم الغد.',
+      gaps: [
+        {
+          id: 'G-101',
+          area: 'التعامل مع الاعتراضات',
+          description: 'تردد عند اعتراض العميل على السعر وعدم تحويل الخصائص إلى فوائد.',
+          reason: 'ظهر في تقييم اليوم 7 والتطبيق الميداني الشامل في اليوم 13.',
+          source: 'day14',
+          beforeLevel: 2,
+          requiredActivity: 'مراجعة أمثلة ربط السعر بالقيمة وتقنية FAB.',
+          practicalApplication: 'تنفيذ 3 تمثيلات أدوار لاعتراضات سعر مع بائع النخبة.',
+          targetOutcome: 'معالجة اعتراض السعر بثقة وهدوء دون توقف.',
+          targetDate: '2026-12-14',
+          responsible: 'عمر عبدالله الغامدي',
+          afterLevel: 3,
+          status: 'in_progress',
+          notes: 'تحسن واضح في المحاكاة الثانية، يتبقى التطبيق أمام عميل فعلي.',
+        },
+        {
+          id: 'G-102',
+          area: 'مكافآتي والفواتير',
+          description: 'نسيان البحث عن رقم جوال العميل في مكافآتي قبل إصدار الفاتورة.',
+          reason: 'لوحظ مرتين في اليوم 9 واليوم 13.',
+          source: 'day14',
+          beforeLevel: 2,
+          requiredActivity: 'تطبيق عملي متسلسل على شاشة المعارض.',
+          practicalApplication: 'إنشاء 3 فواتير تدريبية مع ربط مكافآتي ومراجعة البيانات.',
+          targetOutcome: 'ربط العميل في مكافآتي تلقائيًا في كل فاتورة.',
+          targetDate: '2026-12-14',
+          responsible: 'عمر عبدالله الغامدي',
+          afterLevel: null,
+          status: 'open',
+          notes: '',
+        },
+      ],
+      theoryExamAttempt1: null,
+      practicalExamAttempt1: null,
+      additionalWeek: null,
+      theoryExamAttempt2: null,
+      practicalExamAttempt2: null,
+      certifiedAt: null,
+      postTrainingRecommendations: '',
+      incentiveApproved: false,
+      supervisorVisits: [
+        {
+          id: 'SV15-101',
+          date: '2026-12-10',
+          day: 10,
+          supervisorName: 'بندر ماجد الشمري',
+          observedSkills: ['استكشاف احتياجات العملاء', 'ترشيح المنتجات', 'شاشة المعارض'],
+          mentorRegularity: 'regular',
+          traineeCommitment: 'high',
+          customerParticipationLevel: 'moderate',
+          readinessAssessment: 'needs_gap_plan',
+          supervisorNotes: 'انضباط والتزام ممتازان ومعرفة عطرية جيدة، يحتاج تكثيف التطبيق على اعتراضات السعر وشاشة المعارض قبل اليوم 15.',
+          mentorDirectives: 'تخصيص اليوم 14 بالكامل لتمثيلات أدوار الاعتراضات وربط مكافآتي.',
+          traineeDirectives: 'المبادرة بإدارة العميل كاملًا وطرح أسئلة اكتشاف قبل عرض السعر.',
+          followUpActions: 'إجراء التقييم العملي النهائي في اليوم 15 بعد التأكد من إغلاق الفجوتين.',
+        },
+      ],
       followUpLog: [
         {
-          id: 'FL-101',
-          date: '2026-12-10 10:00',
+          id: 'FL15-101',
+          date: '2026-12-01 09:30',
           day: 1,
           category: 'program_assigned',
-          title: 'بدء البرنامج وإسناد البائع للنخبة',
+          title: 'بدء رحلة التأهيل الجديدة (15 يومًا)',
           summary: 'إسناد سلطان بندر السبيعي للنخبة عمر عبدالله الغامدي في معرض النخيل مول.',
-          details: 'تم بدء برنامج 6 أيام مع النخبة في فرع بائع النخبة بنفس الوردية.',
-          author: 'مدير التدريب',
-          authorRole: 'trainer',
-          scoreImpact: 0,
+          details: 'تم بدء برنامج تأهيل الـ 15 يومًا واستكمال الترحيب وتفعيل الحسابات.',
+          author: 'قسم التدريب والتطوير',
+          authorRole: 'training',
           severity: 'info',
         },
         {
-          id: 'FL-102',
-          date: '2026-12-11 16:25',
-          day: 2,
-          category: 'attendance_late',
-          title: 'تأخر 20 دقيقة عن موعد البصمة',
-          summary: 'حضر الساعة 4:20 عصرًا بدلًا من 4:00 عصرًا دون إبلاغ مسبق.',
-          details: 'تأخر البائع عن بداية الوردية المسائية 20 دقيقة، تم تنبيهه شفهيًا وتوثيق الملاحظة لأن الانضباط شرط أساسي للتخرّج.',
-          author: 'عمر عبدالله الغامدي',
-          authorRole: 'elite',
-          scoreImpact: -3,
-          severity: 'critical',
-        },
-        {
-          id: 'FL-103',
-          date: '2026-12-11 21:45',
-          day: 2,
-          category: 'daily_eval',
-          title: 'تقييم اليوم الثاني – النخبة',
-          summary: `الدرجة ${p1d2.score}% · رُصد ضعف في الهرم العطري والأصناف الراكدة`,
-          details: p1d2.note,
-          author: 'عمر عبدالله الغامدي',
-          authorRole: 'elite',
-          scoreImpact: 0,
-          severity: 'warning',
-          snapshot: {
-            score: p1d2.score,
-            checkedLabels: p1d2.strengths,
-            missedLabels: p1d2.weaknesses,
-          },
-        },
-        {
-          id: 'FL-104',
-          date: '2026-12-13 18:15',
-          day: 4,
+          id: 'FL15-102',
+          date: '2026-12-10 17:45',
+          day: 10,
           category: 'supervisor_visit',
-          title: 'زيارة المشرف العلمية (تدقيق منتصف البرنامج)',
-          summary: `نتيجة التدقيق العلمي: ${p1Sup.totalScore}% · توصية: يحتاج متابعة مكثفة`,
-          details: `${p1Sup.summary}\nخطة التصحيح: ${p1Sup.actionPlan}`,
+          title: 'زيارة متابعة مشرف المبيعات (اليوم 10)',
+          summary: 'تقييم مسار التدريب وتحديد فجوتين للمعالجة في اليوم 14.',
+          details: 'أوصى المشرف بتكثيف التدريب العملي على اعتراضات السعر وربط برنامج مكافآتي قبل تقييم اليوم الخامس عشر.',
           author: 'بندر ماجد الشمري',
           authorRole: 'supervisor',
-          scoreImpact: 0,
           severity: 'warning',
-          snapshot: {
-            score: p1Sup.totalScore,
-            domainScores: computeSupervisorVisitScore(p1Sup.domains).domainScores,
-            recommendation: 'يحتاج متابعة مكثفة قبل اليوم السادس',
-          },
         },
       ],
     },
     {
-      id: 'OB-1002',
+      id: 'OB15-1002',
+      programVersion: '15-day-2027',
       newEmpNo: 'N802',
       newName: 'عبدالله بندر الشمري',
       homeShowroom: 'معرض الحياة مول – الرياض',
       regionId: 'riyadh',
       regionName: 'إقليم الرياض',
-      hireDate: '2026-12-07',
+      hireDate: '2026-11-25',
       eliteEmpNo: 'E102',
       eliteName: 'عبدالله ماجد المطيري',
       showroomCode: 'M105',
       showroomName: 'معرض الرياض بارك',
+      storeManagerName: 'ماجد ناصر العتيبي',
       supervisorName: 'بندر ماجد الشمري',
-      startDate: '2026-12-09',
-      currentDay: 6,
-      totalDays: 6,
-      status: 'active',
-      wasExtended: false,
-      invoices: 6,
-      finalExamScore: 90,
-      practicalScore: 92,
-      taskProgress: Object.fromEntries(
-        Array.from({ length: 34 }, (_, i) => [
-          i + 1,
-          { done: true, value: i + 1 === 33 ? 6 : undefined, doneBy: 'عبدالله ماجد المطيري', doneAt: '2026-12-14' },
-        ])
+      startDate: '2026-11-29',
+      currentDay: 15,
+      started: true,
+      taskProgress: p2Tasks,
+      academyProgress: markAcademyUpTo(15),
+      dailyEvals: p2Evals,
+      day14TrialReady: true,
+      day14TrialNotes: 'اجتاز التقييم التجريبي النظري والعملي بكفاءة عالية وجاهز للاختبار النهائي.',
+      gaps: [
+        {
+          id: 'G-201',
+          area: 'أجهزة التعطير',
+          description: 'كان يحتاج مراجعة لاختيار الجهاز الأنسب حسب مساحة المكان.',
+          reason: 'اليوم 6',
+          source: 'day14',
+          beforeLevel: 2,
+          requiredActivity: 'مراجعة مواصفات أجهزة التعطير وتشغيلها عمليًا.',
+          practicalApplication: 'تنفيذ سيناريو بيع جهاز تعطير مع المنتج المكمل.',
+          targetOutcome: 'ترشيح الجهاز المناسب للمساحة وشرح الصيانة والضمان بدقة.',
+          targetDate: '2026-12-12',
+          responsible: 'عبدالله ماجد المطيري',
+          afterLevel: 4,
+          status: 'resolved',
+          notes: 'أُغلقت الفجوة بالكامل وأتقن الشرح والتطبيق.',
+        },
+      ],
+      theoryExamAttempt1: {
+        attempt: 1,
+        date: '2026-12-13',
+        score: 88,
+        weakAxes: [],
+        notes: 'تمكن معرفي ممتاز في جميع الفئات والأنظمة والسياسات الرقابية.',
+        evaluatorName: 'قسم التدريب والتطوير',
+        passed: true,
+      },
+      practicalExamAttempt1: makePracticalAttempt(
+        1,
+        '2026-12-13',
+        'بندر ماجد الشمري',
+        {
+          appearance: 95,
+          products: 88,
+          sales_process: 86,
+          cx: 90,
+          pos_loyalty: 85,
+          finance: 84,
+          inventory_vm: 85,
+          erm: 82,
+          compliance: 92,
+        },
+        'أداء ميداني متزن ومستقل في استقبال العملاء وإغلاق البيع واستخدام شاشة المعارض.',
+        []
       ),
-      dailyEvaluations: { 1: p2d1, 2: p2d2, 3: p2d3, 4: p2d4, 5: p2d5 },
-      supervisorVisits: [p2Sup],
+      additionalWeek: null,
+      theoryExamAttempt2: null,
+      practicalExamAttempt2: null,
+      certifiedAt: '2026-12-13',
+      postTrainingRecommendations: 'الانتقال إلى معرض الحياة مول مع متابعة المشرف الشهرية وتطوير متوسط القطع في الفاتورة.',
+      incentiveApproved: false,
+      supervisorVisits: [
+        {
+          id: 'SV15-201',
+          date: '2026-12-13',
+          day: 15,
+          supervisorName: 'بندر ماجد الشمري',
+          observedSkills: ['إدارة العملية البيعية', 'البيع الإضافي والتكميلي', 'شاشة المعارض', 'السياسات الرقابية'],
+          mentorRegularity: 'regular',
+          traineeCommitment: 'high',
+          customerParticipationLevel: 'high',
+          readinessAssessment: 'ready_for_final',
+          supervisorNotes: 'ممتاز ومؤهل للعمل باستقلالية تامة.',
+          mentorDirectives: 'شكر وتقدير على انتظام تنفيذ برنامج الـ 15 يومًا.',
+          traineeDirectives: 'الحفاظ على نفس الانضباط في معرضك الدائم.',
+          followUpActions: 'اعتماد الجاهزية وانتقال البائع لمعرض الحياة مول.',
+        },
+      ],
       followUpLog: [
         {
-          id: 'FL-201',
-          date: '2026-12-09 09:45',
-          day: 1,
-          category: 'program_assigned',
-          title: 'بدء البرنامج وإسناد البائع للنخبة',
-          summary: 'إسناد عبدالله بندر الشمري للنخبة عبدالله ماجد المطيري في معرض الرياض بارك.',
-          details: 'تمت الجدولة بنجاح مع تفعيل كافة الحسابات من اليوم الأول.',
-          author: 'مدير التدريب',
-          authorRole: 'trainer',
-          scoreImpact: 0,
-          severity: 'info',
-        },
-        {
-          id: 'FL-202',
-          date: '2026-12-13 20:10',
-          day: 5,
-          category: 'customer_praise',
-          title: 'إشادة عميل وتقييم جوجل 5 نجوم بالاسم',
-          summary: 'أشاد العميل باحترافية عبدالله في اختيار طقم هدايا وكتب اسمه في تقييم جوجل.',
-          details: 'قام البائع بتطبيق خطوات البيع الست وربط عطرين راكدين بالطقم فأغلق فاتورة بقيمة 1,240 ريال وسجل العميل في مكافآتي.',
-          author: 'عبدالله ماجد المطيري',
-          authorRole: 'elite',
-          scoreImpact: 3,
-          severity: 'positive',
-        },
-        {
-          id: 'FL-203',
-          date: '2026-12-14 13:30',
-          day: 6,
-          category: 'supervisor_visit',
-          title: 'زيارة المشرف العلمية الختامية',
-          summary: `نتيجة التدقيق العلمي: ${p2Sup.totalScore}% · توصية: جاهز للاستقلال والتخرّج`,
-          details: `${p2Sup.summary}\n${p2Sup.actionPlan}`,
+          id: 'FL15-201',
+          date: '2026-12-13 19:00',
+          day: 15,
+          category: 'readiness_certified',
+          title: 'اعتماد الجاهزية – جاهز للبيع',
+          summary: 'اجتاز الاختبار النظري (88%) والاختبار العملي (87%) بصورة مستقلة.',
+          details: 'استوفى شروط الاجتياز كاملة وأصبح بائع النخبة مؤهلًا لاستحقاق الحافز (400 ريال) بانتظار الاعتماد الإداري.',
           author: 'بندر ماجد الشمري',
           authorRole: 'supervisor',
-          scoreImpact: 0,
           severity: 'positive',
-          snapshot: {
-            score: p2Sup.totalScore,
-            domainScores: computeSupervisorVisitScore(p2Sup.domains).domainScores,
-            recommendation: 'جاهز للاستقلال والتخرّج الفوري',
-          },
         },
       ],
     },
     {
-      id: 'OB-1003',
+      id: 'OB15-1003',
+      programVersion: '15-day-2027',
       newEmpNo: 'N803',
       newName: 'هند تركي الغامدي',
       homeShowroom: 'معرض السلام مول – الرياض',
       regionId: 'riyadh',
       regionName: 'إقليم الرياض',
-      hireDate: '2026-12-05',
+      hireDate: '2026-11-24',
       eliteEmpNo: 'E104',
       eliteName: 'سارة محمد الدوسري',
       showroomCode: 'M112',
       showroomName: 'معرض القصر مول – الرياض',
+      storeManagerName: 'منى خالد السبيعي',
       supervisorName: 'تركي سعد العنزي',
-      startDate: '2026-12-07',
-      currentDay: 8,
-      totalDays: 9,
-      status: 'extended',
-      wasExtended: true,
-      extensionReason: 'حصلت على 71% في اليوم السادس وضعف في معالجة اعتراض السعر والفواتير (3/5) — تم التمديد 3 أيام وتغيير النخبة.',
-      extensionChangedMentor: true,
-      invoices: 4,
-      finalExamScore: 84,
-      practicalScore: 68,
-      taskProgress: Object.fromEntries(
-        Array.from({ length: 37 }, (_, i) => [
-          i + 1,
-          { done: i + 1 !== 33, value: i + 1 === 33 ? 4 : undefined, doneBy: 'سارة محمد الدوسري', doneAt: '2026-12-13' },
-        ])
+      startDate: '2026-11-28',
+      currentDay: 15,
+      started: true,
+      taskProgress: p3Tasks,
+      academyProgress: markAcademyUpTo(15),
+      dailyEvals: p3Evals,
+      day14TrialReady: true,
+      day14TrialNotes: 'معرفة نظرية ممتازة مع حاجة لرفع الجرأة في الإغلاق.',
+      gaps: [
+        {
+          id: 'G-301',
+          area: 'إغلاق البيع',
+          description: 'تتردد في طلب الإغلاق وقراءة إشارات الشراء في الاختبار العملي.',
+          reason: 'عدم اجتياز محور إدارة العملية البيعية في التقييم العملي الأول (68%).',
+          source: 'additional_week',
+          beforeLevel: 2,
+          requiredActivity: 'تمثيلات أدوار مركزة على إشارات الشراء وأساليب الإغلاق.',
+          practicalApplication: 'إدارة 5 عملاء فعليين من الاستقبال حتى الإغلاق تحت ملاحظة النخبة.',
+          targetOutcome: 'تحقيق 80% فأكثر في محور إدارة العملية البيعية في إعادة الاختبار.',
+          targetDate: '2026-12-16',
+          responsible: 'سارة محمد الدوسري',
+          afterLevel: 3,
+          status: 'in_progress',
+          notes: 'تحسن واضح خلال اليومين الإضافيين الأول والثاني.',
+        },
+      ],
+      theoryExamAttempt1: {
+        attempt: 1,
+        date: '2026-12-12',
+        score: 86,
+        weakAxes: [],
+        notes: 'اجتازت الاختبار النظري بنجاح (86%).',
+        evaluatorName: 'قسم التدريب والتطوير',
+        passed: true,
+      },
+      practicalExamAttempt1: makePracticalAttempt(
+        1,
+        '2026-12-12',
+        'تركي سعد العنزي',
+        {
+          appearance: 90,
+          products: 82,
+          sales_process: 64,
+          cx: 74,
+          pos_loyalty: 72,
+          finance: 75,
+          inventory_vm: 80,
+          erm: 78,
+          compliance: 85,
+        },
+        'المعرفة والانضباط جيدان لكن النتيجة العملية (74%) دون حد 80%؛ يُفتح مسار التأهيل العملي الإضافي لمدة أسبوع مع نفس بائع النخبة.',
+        ['إدارة العملية البيعية', 'شاشة المعارض والفواتير ومكافآتي']
       ),
-      dailyEvaluations: { 5: p3d5, 6: p3d6, 7: p3d7 },
-      supervisorVisits: [p3Sup],
+      additionalWeek: {
+        track: 'practical',
+        startDate: '2026-12-13',
+        totalDays: 6,
+        reEvalDate: '2026-12-19',
+        schedule: DEFAULT_ADDITIONAL_WEEK_SCHEDULE.map((d, idx) => ({
+          ...d,
+          completed: idx < 2,
+          notes: idx === 0 ? 'تم تحليل نتيجة العملي الأول وبناء الخطة الفردية.' : idx === 1 ? 'تنفيذ 4 تمثيلات أدوار مركزة على الإغلاق.' : '',
+        })),
+      },
+      theoryExamAttempt2: null,
+      practicalExamAttempt2: null,
+      certifiedAt: null,
+      postTrainingRecommendations: '',
+      incentiveApproved: false,
+      supervisorVisits: [],
       followUpLog: [
         {
-          id: 'FL-301',
-          date: '2026-12-12 19:00',
-          day: 6,
-          category: 'supervisor_visit',
-          title: 'زيارة المشرف العلمية (اليوم السادس)',
-          summary: `نتيجة التدقيق: ${p3Sup.totalScore}% · توصية بالتمديد 3 أيام`,
-          details: `${p3Sup.summary}\n${p3Sup.actionPlan}`,
+          id: 'FL15-301',
+          date: '2026-12-12 20:00',
+          day: 15,
+          category: 'additional_week_opened',
+          title: 'فتح أسبوع التأهيل الإضافي – المسار العملي',
+          summary: 'اجتازت النظري (86%) ولم تجتز العملي (74%) — تم فتح أسبوع تأهيل عملي إضافي مع نفس النخبة.',
+          details: 'الاحتفاظ بنتيجة المحاولة الأولى بشكل منفصل والتركيز على خطة فردية لإدارة العملية البيعية وشاشة المعارض قبل إعادة التقييم العملي.',
           author: 'تركي سعد العنزي',
           authorRole: 'supervisor',
-          scoreImpact: 0,
           severity: 'warning',
-          snapshot: {
-            score: p3Sup.totalScore,
-            domainScores: computeSupervisorVisitScore(p3Sup.domains).domainScores,
-            recommendation: 'يوصى بالتمديد 3 أيام لمعالجة الاعتراضات',
-          },
-        },
-        {
-          id: 'FL-302',
-          date: '2026-12-12 22:15',
-          day: 6,
-          category: 'program_extension',
-          title: 'تمديد التدريب (+3 أيام) مع تغيير بائع النخبة',
-          summary: 'نُقلت من فيصل فهد الشمري إلى سارة محمد الدوسري لتنفيذ الخطة العلاجية (أيام 7–9).',
-          details: 'لم تحقق حد التخرّج 80% في اليوم السادس بسبب التردد عند اعتراضات السعر وعجز الفواتير، فتقرر التمديد 3 أيام مع تغيير النخبة لضمان أفضل ملاءمة وتدريب.',
-          author: 'تركي سعد العنزي',
-          authorRole: 'supervisor',
-          scoreImpact: 0,
-          severity: 'warning',
-          snapshot: {
-            oldMentorName: 'فيصل فهد الشمري',
-            newMentorName: 'سارة محمد الدوسري',
-            reason: 'تعزيز الثقة في الإغلاق ومعالجة اعتراض السعر',
-          },
-        },
-        {
-          id: 'FL-303',
-          date: '2026-12-13 21:25',
-          day: 7,
-          category: 'extension_eval',
-          title: 'تقييم التمديد العلاجي – اليوم 7',
-          summary: `تحسن ملحوظ! الدرجة ${p3d7.score}% في اليوم الأول للتمديد`,
-          details: p3d7.note,
-          author: 'سارة محمد الدوسري',
-          authorRole: 'elite',
-          scoreImpact: 2,
-          severity: 'positive',
-          snapshot: {
-            score: p3d7.score,
-            checkedLabels: p3d7.strengths,
-            missedLabels: p3d7.weaknesses,
-          },
         },
       ],
     },
     {
-      id: 'OB-1004',
+      id: 'OB15-1004',
+      programVersion: '15-day-2027',
       newEmpNo: 'N804',
       newName: 'مشعل نايف الحربي',
       homeShowroom: 'معرض الياسمين مول – جدة',
       regionId: 'western',
       regionName: 'إقليم الغربية',
-      hireDate: '2026-12-09',
+      hireDate: '2026-11-26',
       eliteEmpNo: 'E201',
       eliteName: 'يوسف سعد السبيعي',
       showroomCode: 'M201',
       showroomName: 'معرض رد سي مول – جدة',
+      storeManagerName: 'خالد حسن الزهراني',
       supervisorName: 'نايف خالد الزهراني',
-      startDate: '2026-12-11',
-      currentDay: 4,
-      totalDays: 6,
-      status: 'active',
-      wasExtended: false,
-      invoices: 0,
-      finalExamScore: null,
-      practicalScore: null,
-      taskProgress: {
-        1: { done: true, doneBy: 'يوسف سعد السبيعي', doneAt: '2026-12-11' },
-        2: { done: true, doneBy: 'يوسف سعد السبيعي', doneAt: '2026-12-11' },
-        5: { done: true, doneBy: 'مشعل نايف الحربي', doneAt: '2026-12-11' },
-        7: { done: true, doneBy: 'يوسف سعد السبيعي', doneAt: '2026-12-12' },
-        13: { done: true, doneBy: 'يوسف سعد السبيعي', doneAt: '2026-12-13' },
+      startDate: '2026-11-30',
+      currentDay: 15,
+      started: true,
+      taskProgress: p4Tasks,
+      academyProgress: markAcademyUpTo(15),
+      dailyEvals: p4Evals,
+      day14TrialReady: true,
+      day14TrialNotes: 'أكمل معالجة الفجوات وجاهز لتسجيل التقييم العملي من المشرف.',
+      gaps: [],
+      theoryExamAttempt1: {
+        attempt: 1,
+        date: '2026-12-14',
+        score: 84,
+        weakAxes: ['العرض المرئي'],
+        notes: 'اجتاز الاختبار النظري بنجاح وبانتظار إجراء الاختبار العملي من مشرف المبيعات.',
+        evaluatorName: 'قسم التدريب والتطوير',
+        passed: true,
       },
-      dailyEvaluations: { 1: p4d1, 2: p4d2, 3: p4d3 },
+      practicalExamAttempt1: null, // Demonstrates Scenario 14: one exam recorded -> strictly "بانتظار التقييم النهائي"!
+      additionalWeek: null,
+      theoryExamAttempt2: null,
+      practicalExamAttempt2: null,
+      certifiedAt: null,
+      postTrainingRecommendations: '',
+      incentiveApproved: false,
       supervisorVisits: [],
       followUpLog: [
         {
-          id: 'FL-401',
-          date: '2026-12-11 16:35',
+          id: 'FL15-401',
+          date: '2026-12-14 11:00',
+          day: 15,
+          category: 'final_exam_theory',
+          title: 'تسجيل نتيجة الاختبار النظري (84%)',
+          summary: 'اجتاز الاختبار النظري – تبقى الحالة «بانتظار التقييم النهائي» لحين رصد الاختبار العملي.',
+          details: 'لا يُعد البائع ناجحًا أو راسبًا قبل تسجيل نتيجة الاختبارين النهائيين بشكل مستقل.',
+          author: 'قسم التدريب والتطوير',
+          authorRole: 'training',
+          severity: 'info',
+        },
+      ],
+    },
+    {
+      id: 'OB15-1005',
+      programVersion: '15-day-2027',
+      newEmpNo: 'N805',
+      newName: 'نورة سعيد القحطاني',
+      homeShowroom: 'معرض العثيم مول – الخبر',
+      regionId: 'eastern',
+      regionName: 'إقليم الشرقية',
+      hireDate: '2026-12-09',
+      eliteEmpNo: 'E301',
+      eliteName: 'سلطان خالد القحطاني',
+      showroomCode: 'M301',
+      showroomName: 'معرض الظهران مول',
+      storeManagerName: 'طلال فهد الدوسري',
+      supervisorName: 'مشعل فهد السبيعي',
+      startDate: '2026-12-11',
+      currentDay: 4,
+      started: true,
+      taskProgress: p5Tasks,
+      academyProgress: markAcademyUpTo(2),
+      dailyEvals: {
+        1: makeEval(1, 'سلطان خالد القحطاني', 4, { date: '2026-12-11 21:00' }),
+        2: makeEval(2, 'سلطان خالد القحطاني', 3, { date: '2026-12-12 21:15' }),
+        3: makeEval(3, 'سلطان خالد القحطاني', 2, {
+          date: '2026-12-13 21:30',
+          devPoint: 'تقديم بدائل عطرية مناسبة للعميل غير المتأكد من ذوقه',
+        }),
+      },
+      day14TrialReady: false,
+      day14TrialNotes: '',
+      gaps: [],
+      theoryExamAttempt1: null,
+      practicalExamAttempt1: null,
+      additionalWeek: null,
+      theoryExamAttempt2: null,
+      practicalExamAttempt2: null,
+      certifiedAt: null,
+      postTrainingRecommendations: '',
+      incentiveApproved: false,
+      supervisorVisits: [],
+      followUpLog: [
+        {
+          id: 'FL15-501',
+          date: '2026-12-11 09:00',
           day: 1,
-          category: 'attendance_late',
-          title: 'تأخر 35 دقيقة في اليوم الأول',
-          summary: 'حضر بعد موعد الوردية بـ 35 دقيقة ولم يُنهِ فيديوهات اليوم الأول.',
-          details: 'تأخير كبير في أول يوم عمل، تم شرح سياسة البصمة والانضباط والتأكيد على عدم التكرار.',
-          author: 'يوسف سعد السبيعي',
-          authorRole: 'elite',
-          scoreImpact: -4,
-          severity: 'critical',
-        },
-        {
-          id: 'FL-402',
-          date: '2026-12-12 19:20',
-          day: 2,
-          category: 'policy_violation',
-          title: 'استخدام الجوال أمام عميل في صالة البيع',
-          summary: 'انشغل بالهاتف الشخصي داخل المعرض أثناء دخول عميلين.',
-          details: 'مخالفة صريحة لسياسة (افعل/لا تفعل) التي تم شرحها في اليوم الأول. تم التنبيه الرسمي ورفع الملاحظة للمشرف.',
-          author: 'يوسف سعد السبيعي',
-          authorRole: 'elite',
-          scoreImpact: -5,
-          severity: 'critical',
-        },
-        {
-          id: 'FL-403',
-          date: '2026-12-13 17:10',
-          day: 3,
-          category: 'attendance_late',
-          title: 'تأخير متكرر + تجاهل الترحيب بالعملاء',
-          summary: 'تأخر للمرة الثانية خلال 3 أيام وتجاهل الترحيب بعميلين.',
-          details: 'مؤشر خطر مرتفع يستدعي تدخل المشرف الفوري بزيارة علمية وتنبيه نهائي.',
-          author: 'يوسف سعد السبيعي',
-          authorRole: 'elite',
-          scoreImpact: -4,
-          severity: 'critical',
+          category: 'program_assigned',
+          title: 'بدء رحلة التأهيل (15 يومًا)',
+          summary: 'إسناد نورة سعيد القحطاني للنخبة سلطان خالد القحطاني في معرض الظهران مول.',
+          details: 'تتابع حاليًا مرحلة المعرفة بالمنتجات (اليوم 4).',
+          author: 'قسم التدريب والتطوير',
+          authorRole: 'training',
+          severity: 'info',
         },
       ],
     },
   ]
 }
+
+// Preserved Historical Records from the Previous 6-Day Program (Completely Separate from 15-Day Metrics!)
+export const INITIAL_LEGACY_6DAY: LegacySixDayRecord[] = [
+  {
+    id: 'LEG6-001',
+    programVersion: '6-day-legacy',
+    newEmpNo: 'N701',
+    newName: 'بدر عبدالعزيز العتيبي (أرشيف 6 أيام)',
+    regionName: 'إقليم الرياض',
+    showroomName: 'معرض النخيل مول – الرياض',
+    eliteName: 'عمر عبدالله الغامدي',
+    supervisorName: 'بندر ماجد الشمري',
+    startDate: '2026-10-05',
+    endDate: '2026-10-10',
+    status: 'passed',
+    finalScore: 89,
+    dailyAvg: 88,
+    supervisorScore: 91,
+    completedItems: 34,
+    totalItems: 34,
+    notes: 'سجل تاريخي محفوظ من برنامج الستة أيام السابق قبل الانتقال لرحلة الـ 15 يومًا.',
+  },
+  {
+    id: 'LEG6-002',
+    programVersion: '6-day-legacy',
+    newEmpNo: 'N702',
+    newName: 'ريم فهد الشهري (أرشيف 6 أيام)',
+    regionName: 'إقليم الغربية',
+    showroomName: 'معرض رد سي مول – جدة',
+    eliteName: 'يوسف سعد السبيعي',
+    supervisorName: 'نايف خالد الزهراني',
+    startDate: '2026-10-12',
+    endDate: '2026-10-20',
+    status: 'extended_passed',
+    finalScore: 82,
+    dailyAvg: 80,
+    supervisorScore: 84,
+    completedItems: 43,
+    totalItems: 43,
+    notes: 'اجتازت بعد تمديد 3 أيام في النسخة السابقة (برنامج الستة أيام).',
+  },
+]

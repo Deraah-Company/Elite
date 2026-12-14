@@ -10,14 +10,15 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
+import { MAX_TRAINEES_PER_MENTOR, MENTOR_INCENTIVE_SAR } from '../data/curriculum15'
+import { computeProgramMetrics, JOURNEY_STATUS_META } from '../data/scoring'
 import { REGIONS } from '../data/seed'
-import { computeProgramScore } from '../data/scoring'
-import type { EliteMentor, NewSeller, OnboardingProgram, RegionId } from '../data/types'
+import type { EliteMentor, NewSeller, OnboardingProgram15, RegionId } from '../data/types'
 
 interface Props {
   elites: EliteMentor[]
   unassignedSellers: NewSeller[]
-  programs: OnboardingProgram[]
+  programs: OnboardingProgram15[]
   onAssign: (sellerEmpNo: string, eliteEmpNo: string) => void
   onOpenProgram: (programId: string) => void
   onOpenAddSeller: () => void
@@ -40,9 +41,10 @@ export function EliteDndBoard({
   const [quickAssignSeller, setQuickAssignSeller] = useState<NewSeller | null>(null)
 
   const activeByElite = useMemo(() => {
-    const map: Record<string, OnboardingProgram[]> = {}
+    const map: Record<string, OnboardingProgram15[]> = {}
     for (const p of programs) {
-      if (p.status === 'active' || p.status === 'extended') {
+      const m = computeProgramMetrics(p)
+      if (m.journeyStatus !== 'passed_ready' && m.journeyStatus !== 'failed_admin_decision') {
         if (!map[p.eliteEmpNo]) map[p.eliteEmpNo] = []
         map[p.eliteEmpNo].push(p)
       }
@@ -80,7 +82,7 @@ export function EliteDndBoard({
     setDraggedSellerId(null)
     if (!empNo) return
     const currentCount = (activeByElite[elite.empNo] || []).length
-    if (currentCount >= elite.maxCapacity) return
+    if (currentCount >= MAX_TRAINEES_PER_MENTOR) return
     onAssign(empNo, elite.empNo)
   }
 
@@ -89,10 +91,10 @@ export function EliteDndBoard({
       <div className="row between" style={{ marginTop: 14 }}>
         <div>
           <h2 className="h2" style={{ margin: '8px 0 4px' }}>
-            <Sparkles size={26} color="var(--magenta)" /> إسناد البائعين الجدد لكروت النخبة (سحب وإفلات)
+            <Sparkles size={26} color="var(--magenta)" /> إسناد البائعين الجدد لكروت النخبة (رحلة 15 يومًا)
           </h2>
           <div className="muted mini">
-            اختر الإقليم ليظهر بائعو النخبة في صورة كروت وتحت كل نخبة مربع فاضي — <b>اسحب البائع الجديد وأفلته داخل كارت النخبة</b> ليبدأ برنامجه فورًا ويُزال من قائمة الانتظار.
+            اختر الإقليم ليظهر بائعو النخبة المدربون في صورة كروت (الحد الأقصى <b>متدربان لكل نخبة</b> · الحافز <b>{MENTOR_INCENTIVE_SAR} ريال</b> بعد اجتياز الاختبارين) — اسحب البائع الجديد وأفلته داخل كارت النخبة لبدء رحلة التأهيل.
           </div>
         </div>
         <div className="row">
@@ -153,7 +155,7 @@ export function EliteDndBoard({
             <input
               className="input sm"
               style={{ paddingInlineStart: 34 }}
-              placeholder="بحث بالاسم أو الفرع أو الرقم..."
+              placeholder="بحث بالاسم أو المعرض أو الرقم..."
               value={sellerSearch}
               onChange={(e) => setSellerSearch(e.target.value)}
             />
@@ -184,7 +186,7 @@ export function EliteDndBoard({
                   <div>
                     <div style={{ fontWeight: 900, fontSize: 15 }}>{s.name}</div>
                     <div className="mini muted">
-                      فرعه: <b>{s.homeShowroom}</b>
+                      المعرض المحدد: <b>{s.homeShowroom}</b>
                     </div>
                   </div>
                 </div>
@@ -197,7 +199,6 @@ export function EliteDndBoard({
                   className="btn alt sm"
                   style={{ padding: '2px 9px', fontSize: 11.5 }}
                   onClick={() => setQuickAssignSeller(s)}
-                  title="إسناد سريع بالنقر (للجوال أو بدون سحب)"
                 >
                   إسناد سريع ↖
                 </button>
@@ -240,7 +241,7 @@ export function EliteDndBoard({
           <div className="elite-grid">
             {filteredElites.map((elite) => {
               const assigned = activeByElite[elite.empNo] || []
-              const isFull = assigned.length >= elite.maxCapacity
+              const isFull = assigned.length >= MAX_TRAINEES_PER_MENTOR
               const isOver = dragOverEliteId === elite.empNo && !isFull
               const initials = elite.name
                 .split(' ')
@@ -269,63 +270,44 @@ export function EliteDndBoard({
                       <div className="row between" style={{ gap: 6 }}>
                         <span className="chip y" style={{ fontSize: 11 }}>★ بائع نخبة · {elite.regionName}</span>
                         <span className={`chip ${isFull ? 'r' : 'g'}`} style={{ fontSize: 11 }}>
-                          السعة: {assigned.length}/{elite.maxCapacity}
+                          السعة: {assigned.length}/{MAX_TRAINEES_PER_MENTOR}
                         </span>
                       </div>
                       <div style={{ fontWeight: 900, fontSize: 17, marginTop: 4 }}>{elite.name}</div>
                       <div className="mini muted" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Building2 size={13} /> <b>{elite.showroomName}</b> ({elite.showroomCode}) · {elite.area}
+                        <Building2 size={13} /> <b>{elite.showroomName}</b> ({elite.showroomCode})
                       </div>
                     </div>
                   </div>
 
-                  <div className="elite-meta-grid">
-                    <div>
-                      <b>{elite.avgInvoice} ر.س</b>
-                      <span>متوسط الفاتورة</span>
-                    </div>
-                    <div>
-                      <b>{elite.graduatedCount} بائع</b>
-                      <span>تخرّج على يده</span>
-                    </div>
-                    <div>
-                      <b>{elite.rating} ★</b>
-                      <span>تقييم التدريب</span>
-                    </div>
-                  </div>
-
                   <div className="mini muted">
-                    <b>التخصص:</b> {elite.specialty} · <b>المشرف:</b> {elite.supervisorName}
+                    <b>مدير المعرض:</b> {elite.storeManagerName} · <b>مشرف المبيعات:</b> {elite.supervisorName}
                   </div>
 
                   {/* Currently assigned trainees nested inside the Elite card */}
                   {assigned.length > 0 && (
                     <div style={{ display: 'grid', gap: 6 }}>
                       <div className="mini" style={{ fontWeight: 900, color: 'var(--plum)' }}>
-                        المتدربون الحاليون تحت إشرافه:
+                        المتدربون الحاليون تحت تأهيله (رحلة 15 يومًا):
                       </div>
                       {assigned.map((prog) => {
-                        const sc = computeProgramScore(prog)
+                        const m = computeProgramMetrics(prog)
+                        const st = JOURNEY_STATUS_META[m.journeyStatus]
                         return (
                           <div
                             key={prog.id}
                             className="assigned-mini"
                             onClick={() => onOpenProgram(prog.id)}
-                            title="انقر لفتح ملف البائع الجديد"
                           >
                             <div>
                               <div style={{ fontWeight: 900, fontSize: 13.5 }}>{prog.newName}</div>
                               <div className="mini muted">
-                                اليوم {prog.currentDay}/{prog.totalDays}
-                                {prog.status === 'extended' ? ' · تمديد 3 أيام' : ''}
+                                اليوم {prog.currentDay}/15 · مهام {m.taskCompletionPct}%
                               </div>
                             </div>
                             <div className="row" style={{ gap: 6 }}>
-                              <span
-                                className={`chip ${sc.finalScore >= 80 ? 'g' : sc.finalScore >= 65 ? 'y' : 'r'}`}
-                                style={{ fontWeight: 900 }}
-                              >
-                                {sc.finalScore}%
+                              <span className={`chip ${st.chipClass}`} style={{ fontSize: 10.5 }}>
+                                {st.label}
                               </span>
                               <span className="mini" style={{ fontWeight: 900, color: 'var(--magenta)' }}>
                                 فتح ←
@@ -337,16 +319,16 @@ export function EliteDndBoard({
                     </div>
                   )}
 
-                  {/* Empty Drop Zone Box underneath ("مربع فاضي") */}
+                  {/* Empty Drop Zone Box underneath */}
                   <div className={`drop-zone-box ${isOver ? 'active' : ''} ${isFull ? 'full' : ''}`}>
                     {isFull ? (
                       <span className="mini" style={{ fontWeight: 800 }}>
-                        مكتمل السعة ({elite.maxCapacity}/{elite.maxCapacity}) — الحد الأقصى متدربان في نفس الوقت
+                        مكتمل السعة ({MAX_TRAINEES_PER_MENTOR}/{MAX_TRAINEES_PER_MENTOR}) — الحد الأقصى متدربان لكل بائع نخبة
                       </span>
                     ) : isOver ? (
                       <>
-                        <b style={{ fontSize: 15 }}>أفلت البائع الجديد هنا لبدء برنامج 6 أيام! ✨</b>
-                        <span className="mini">سيداوم في {elite.showroomName} مع {elite.name}</span>
+                        <b style={{ fontSize: 15 }}>أفلت البائع الجديد هنا لبدء رحلة الـ 15 يومًا! ✨</b>
+                        <span className="mini">سيتأهل في {elite.showroomName} مع {elite.name}</span>
                       </>
                     ) : (
                       <>
@@ -354,7 +336,7 @@ export function EliteDndBoard({
                           ⬇ مربع الإسناد الفارغ — اسحب البائع الجديد وأفلته هنا
                         </span>
                         <span className="mini">
-                          متاح {elite.maxCapacity - assigned.length} مقعد تدريبي في {elite.showroomName}
+                          متاح {MAX_TRAINEES_PER_MENTOR - assigned.length} مقعد تدريبي · {elite.showroomName}
                         </span>
                       </>
                     )}
@@ -363,18 +345,10 @@ export function EliteDndBoard({
               )
             })}
           </div>
-          {filteredElites.length === 0 && (
-            <div className="box" style={{ textAlign: 'center', padding: 36 }}>
-              <div style={{ fontWeight: 900, marginBottom: 8 }}>لا يوجد بائعو نخبة مسجلون في هذا الإقليم بعد</div>
-              <button className="btn" onClick={onOpenAddElite}>
-                <Award size={16} /> تسجيل أول مدرب نخبة في هذا الإقليم
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Quick Assign Fallback Modal (for touch / click users) */}
+      {/* Quick Assign Fallback Modal */}
       {quickAssignSeller && (
         <div className="modal-backdrop" onClick={() => setQuickAssignSeller(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
@@ -383,12 +357,12 @@ export function EliteDndBoard({
               <button className="btn alt sm" onClick={() => setQuickAssignSeller(null)}>إغلاق</button>
             </div>
             <p className="muted mini">
-              اختر بائع النخبة المتاح ليبدأ <b>{quickAssignSeller.name}</b> برنامج 6 أيام في فرعه:
+              اختر بائع النخبة المدرب المتاح ليبدأ <b>{quickAssignSeller.name}</b> رحلة التأهيل (15 يومًا) في معرضه:
             </p>
             <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
               {elites.map((el) => {
                 const count = (activeByElite[el.empNo] || []).length
-                const full = count >= el.maxCapacity
+                const full = count >= MAX_TRAINEES_PER_MENTOR
                 const sameRegion = el.regionId === quickAssignSeller.regionId
                 return (
                   <button
@@ -408,7 +382,7 @@ export function EliteDndBoard({
                       <div className="mini muted">{el.showroomName} · {el.regionName}</div>
                     </div>
                     <span className={`chip ${full ? 'r' : 'm'}`}>
-                      {full ? 'ممتلئ' : `متاح (${count}/${el.maxCapacity})`}
+                      {full ? 'ممتلئ (2/2)' : `متاح (${count}/${MAX_TRAINEES_PER_MENTOR})`}
                     </span>
                   </button>
                 )

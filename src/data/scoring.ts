@@ -1,288 +1,404 @@
-import { COMPETENCY_LEVELS, DAY_EVALUATIONS, PLAN_TASKS, SUPERVISOR_SCIENTIFIC_DOMAINS } from './templates'
+import {
+  CURRICULUM_15,
+  PASS_MARK,
+  PRACTICAL_EXAM_AXES,
+  TASK_STATUS_META,
+} from './curriculum15'
 import type {
-  CompetencyLevel,
-  DayEvaluationDef,
-  OnboardingProgram,
-  ScoreBreakdown,
+  AdditionalTrack,
+  DayCardStatus,
+  IncentiveStatus,
+  JourneyStatus,
+  OnboardingProgram15,
+  PracticalExamAxisEntry,
+  PracticalSkillLevel,
+  SeparatedMetrics,
+  SkillCategoryKey,
 } from './types'
 
-export const PASS_THRESHOLD = 80
+export const JOURNEY_STATUS_META: Record<
+  JourneyStatus,
+  { label: string; chipClass: string; desc: string }
+> = {
+  not_started: {
+    label: 'لم يبدأ التأهيل',
+    chipClass: '',
+    desc: 'تم إسناد البائع الجديد لبائع النخبة ولم يبدأ تنفيذ اليوم الأول بعد.',
+  },
+  in_progress: {
+    label: 'قيد التأهيل',
+    chipClass: 'b',
+    desc: 'البائع في مسار الأيام الخمسة عشر للتدريب الميداني والمعرفي.',
+  },
+  awaiting_final_eval: {
+    label: 'بانتظار التقييم النهائي',
+    chipClass: 'p',
+    desc: 'بانتظار استكمال تسجيل نتيجة الاختبار النظري (قسم التدريب) والعملي (مشرف المبيعات) بشكل مستقل.',
+  },
+  in_additional_training: {
+    label: 'قيد التأهيل الإضافي',
+    chipClass: 'y',
+    desc: 'مفتوح له أسبوع التأهيل الإضافي لمعالجة الفجوات وفق نتيجة التقييم الأول.',
+  },
+  awaiting_re_eval: {
+    label: 'بانتظار إعادة التقييم',
+    chipClass: 'y',
+    desc: 'أكمل جدول أسبوع التأهيل الإضافي وبانتظار تسجيل نتيجة إعادة الاختبار.',
+  },
+  passed_ready: {
+    label: 'اجتاز التأهيل – جاهز للبيع',
+    chipClass: 'g',
+    desc: 'اجتاز الاختبار النظري (≥80%) والاختبار العملي (≥80%) بصورة مستقلة وتم اعتماد جاهزيته.',
+  },
+  failed_admin_decision: {
+    label: 'لم يجتز التأهيل – بانتظار القرار الإداري',
+    chipClass: 'r',
+    desc: 'لم يجتز التقييم في المحاولة الثانية؛ يُرفع تقرير شامل لإدارة المبيعات لاتخاذ القرار الإداري.',
+  },
+}
 
-/** Compute score (0..100), extracted weaknesses, and strengths for a Behavioral Daily/Extension Evaluation */
-export function computeDailyEvalResult(def: DayEvaluationDef, checkedIds: string[]) {
-  const checkedSet = new Set(checkedIds)
-  let totalPos = 0
-  let checkedPos = 0
-  let redFlagsTriggered = 0
-  const weaknesses: string[] = []
-  const strengths: string[] = []
+export const DAY_STATUS_META: Record<DayCardStatus, { label: string; chipClass: string }> = {
+  not_started: { label: 'لم يبدأ', chipClass: '' },
+  in_progress: { label: 'قيد التنفيذ', chipClass: 'b' },
+  completed: { label: 'مكتمل', chipClass: 'g' },
+  needs_review: { label: 'يحتاج إلى مراجعة', chipClass: 'r' },
+}
 
-  for (const q of def.questions) {
-    for (const opt of q.options) {
-      if (opt.positive) {
-        totalPos++
-        if (checkedSet.has(opt.id)) {
-          checkedPos++
-          strengths.push(opt.text)
-        } else if (opt.shortIssueLabel) {
-          weaknesses.push(opt.shortIssueLabel)
-        }
-      } else {
-        // Red flag: checking it triggers a penalty and warning
-        if (checkedSet.has(opt.id)) {
-          redFlagsTriggered++
-          weaknesses.push(opt.shortIssueLabel || opt.text)
-        }
+export const INCENTIVE_STATUS_META: Record<IncentiveStatus, { label: string; chipClass: string }> = {
+  not_eligible: { label: 'غير مستحق حاليًا', chipClass: '' },
+  eligible_pending_approval: { label: 'مؤهل للاستحقاق – بانتظار الاعتماد', chipClass: 'y' },
+  approved: { label: 'معتمد (400 ريال)', chipClass: 'g' },
+}
+
+export const ADDITIONAL_TRACK_LABELS: Record<AdditionalTrack, string> = {
+  knowledge: 'المسار الأول: تأهيل معرفي إضافي (عدم اجتياز النظري)',
+  practical: 'المسار الثاني: تأهيل عملي إضافي (عدم اجتياز العملي)',
+  both: 'المسار الثالث: تأهيل معرفي وعملي إضافي (عدم اجتياز الاختبارين)',
+}
+
+/** Calculate weighted practical exam score from per-axis scores & weights (admin-adjustable weights) */
+export function computeWeightedPracticalScore(
+  axisScores: Record<string, PracticalExamAxisEntry>
+): number {
+  let weightedSum = 0
+  let weightTotal = 0
+  for (const ax of PRACTICAL_EXAM_AXES) {
+    const entry = axisScores[ax.id]
+    if (!entry) continue
+    const w = Math.max(0, Number(entry.weight) || 0)
+    const sc = Math.max(0, Math.min(100, Number(entry.score) || 0))
+    weightedSum += sc * w
+    weightTotal += w
+  }
+  if (weightTotal <= 0) return 0
+  return Math.round(weightedSum / weightTotal)
+}
+
+/**
+ * Computes all metrics for a 15-day onboarding program with STRICT separation between:
+ * 1. Task & Academy Completion %
+ * 2. Practical Skill Mastery Levels (excluding 'not_applicable' so it never counts as 0/fail!)
+ * 3. Independent Final Exam Results (Theory >= 80% AND Practical >= 80%, NEVER averaged!)
+ * 4. Readiness Certification & Mentor Incentive Status
+ */
+export function computeProgramMetrics(p: OnboardingProgram15): SeparatedMetrics {
+  const dayStatuses: SeparatedMetrics['dayStatuses'] = {}
+  let totalTasksCount = 0
+  let completedTasksCount = 0
+  let totalCoursesCount = 0
+  let completedCoursesCount = 0
+  let completedDaysCount = 0
+  let anyActivity = p.started
+
+  for (const dayDef of CURRICULUM_15) {
+    const allDayTasks = [...dayDef.trainingTasks, ...dayDef.practicalTasks]
+    let dayDone = 0
+    let dayTouched = false
+    let dayNeedsReview = false
+
+    for (const t of allDayTasks) {
+      totalTasksCount++
+      const st = p.taskProgress[t.id]?.status || 'not_done'
+      if (st !== 'not_done') {
+        dayTouched = true
+        anyActivity = true
+      }
+      if (TASK_STATUS_META[st].countsAsDone) {
+        dayDone++
+        completedTasksCount++
+      }
+      if (st === 'needs_retraining') {
+        dayNeedsReview = true
+      }
+    }
+
+    for (const course of dayDef.academyCourses) {
+      totalCoursesCount++
+      if (p.academyProgress[`${dayDef.day}:${course}`]) {
+        completedCoursesCount++
+        dayTouched = true
+        anyActivity = true
+      }
+    }
+
+    const ev = p.dailyEvals[dayDef.day]
+    if (ev) {
+      dayTouched = true
+      anyActivity = true
+      if (ev.needsReviewFlag) dayNeedsReview = true
+      // If any evaluated practical skill on this day is Level 1 ("لا يستطيع التنفيذ"), flag day as needs_review
+      for (const lvl of Object.values(ev.practicalSkills)) {
+        if (lvl === 1) dayNeedsReview = true
+      }
+    }
+
+    const totalForDay = allDayTasks.length
+    const pct = totalForDay > 0 ? Math.round((dayDone / totalForDay) * 100) : 0
+
+    let status: DayCardStatus = 'not_started'
+    if (dayDef.day === 15) {
+      const bothRecorded = !!(p.theoryExamAttempt1 && p.practicalExamAttempt1)
+      const oneRecorded = !!(p.theoryExamAttempt1 || p.practicalExamAttempt1)
+      if (bothRecorded && p.theoryExamAttempt1!.score >= PASS_MARK && p.practicalExamAttempt1!.score >= PASS_MARK) {
+        status = 'completed'
+      } else if (bothRecorded) {
+        status = 'needs_review'
+      } else if (oneRecorded || dayTouched) {
+        status = 'in_progress'
+      }
+    } else {
+      if (dayNeedsReview) {
+        status = 'needs_review'
+      } else if (dayDone === totalForDay && totalForDay > 0 && (!!ev || dayDef.day === 14)) {
+        status = 'completed'
+      } else if (dayTouched) {
+        status = 'in_progress'
+      }
+    }
+
+    if (status === 'completed') completedDaysCount++
+    dayStatuses[dayDef.day] = { status, doneCount: dayDone, totalCount: totalForDay, pct }
+  }
+
+  const taskCompletionPct = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0
+  const academyCompletionPct = totalCoursesCount > 0 ? Math.round((completedCoursesCount / totalCoursesCount) * 100) : 0
+
+  // 2. Skill Mastery Levels (5 categories — STRICTLY excluding 'not_applicable')
+  const buckets: Record<SkillCategoryKey, { sum: number; count: number; pending: number }> = {
+    products: { sum: 0, count: 0, pending: 0 },
+    sales: { sum: 0, count: 0, pending: 0 },
+    customer_service: { sum: 0, count: 0, pending: 0 },
+    operations: { sum: 0, count: 0, pending: 0 },
+    compliance: { sum: 0, count: 0, pending: 0 },
+  }
+
+  const weakSkillsDays1To13: { day: number; label: string; level: number }[] = []
+  let pendingEvaluationSkillsCount = 0
+  const strengthsSet = new Set<string>()
+
+  const practiceTotals = {
+    customersServed: 0,
+    coSales: 0,
+    soloSales: 0,
+    invoicesIssued: 0,
+    roleplaysDone: 0,
+    opsExercisesDone: 0,
+  }
+
+  const pushRating = (cat: SkillCategoryKey, lvl: PracticalSkillLevel | undefined) => {
+    if (!lvl) return
+    if (lvl === 'not_applicable') {
+      buckets[cat].pending++
+      pendingEvaluationSkillsCount++
+      return
+    }
+    buckets[cat].sum += lvl
+    buckets[cat].count++
+  }
+
+  for (const dayDef of CURRICULUM_15) {
+    const ev = p.dailyEvals[dayDef.day]
+    if (!ev) continue
+
+    // Practice volume totals (purely practice indicators)
+    practiceTotals.customersServed += ev.practiceMetrics.customersServed || 0
+    practiceTotals.coSales += ev.practiceMetrics.coSales || 0
+    practiceTotals.soloSales += ev.practiceMetrics.soloSales || 0
+    practiceTotals.invoicesIssued += ev.practiceMetrics.invoicesIssued || 0
+    practiceTotals.roleplaysDone += ev.practiceMetrics.roleplaysDone || 0
+    practiceTotals.opsExercisesDone += ev.practiceMetrics.opsExercisesDone || 0
+
+    // Discipline items -> compliance bucket
+    const discVals = Object.values(ev.discipline)
+    const discYes = discVals.filter((v) => v === 'yes').length
+    const discApplicable = discVals.filter((v) => v !== 'na').length
+    if (discApplicable > 0) {
+      const discLvl = Math.max(1, Math.min(4, Math.round((discYes / discApplicable) * 4))) as 1 | 2 | 3 | 4
+      pushRating('compliance', discLvl)
+    }
+
+    // Practical skills of that day
+    for (const sk of dayDef.practicalEvalSkills) {
+      const lvl = ev.practicalSkills[sk.id]
+      if (!lvl) continue
+      pushRating(sk.category, lvl)
+      if (lvl !== 'not_applicable' && lvl <= 2 && dayDef.day <= 13) {
+        weakSkillsDays1To13.push({ day: dayDef.day, label: sk.label, level: lvl })
+      }
+      if (lvl === 4) {
+        strengthsSet.add(sk.label)
+      }
+    }
+
+    // Customer handling items -> customer_service / sales
+    pushRating('customer_service', ev.customerHandling.greeting)
+    pushRating('sales', ev.customerHandling.discovery)
+    pushRating('sales', ev.customerHandling.presentation)
+    pushRating('sales', ev.customerHandling.objections)
+    pushRating('customer_service', ev.customerHandling.initiative)
+    pushRating('compliance', ev.customerHandling.feedbackAcceptance)
+
+    if (ev.feedback.strengths.trim()) {
+      strengthsSet.add(ev.feedback.strengths.trim())
+    }
+  }
+
+  const skillLevels = {} as SeparatedMetrics['skillLevels']
+  for (const key of Object.keys(buckets) as SkillCategoryKey[]) {
+    const b = buckets[key]
+    if (b.count > 0) {
+      const avg = Number((b.sum / b.count).toFixed(1))
+      skillLevels[key] = {
+        avgLevel: avg,
+        pct: Math.round((avg / 4) * 100),
+        ratedCount: b.count,
+        pendingCount: b.pending,
+      }
+    } else {
+      skillLevels[key] = {
+        avgLevel: null,
+        pct: null,
+        ratedCount: 0,
+        pendingCount: b.pending,
       }
     }
   }
 
-  const basePct = totalPos > 0 ? (checkedPos / totalPos) * 100 : 100
-  // Each red flag deducts 8 points from that day's evaluation score
-  const score = Math.max(0, Math.min(100, Math.round(basePct - redFlagsTriggered * 8)))
+  const openGapsCount = p.gaps.filter((g) => g.status !== 'resolved').length
+  const resolvedGapsCount = p.gaps.filter((g) => g.status === 'resolved').length
 
-  return { score, weaknesses, strengths, checkedPos, totalPos, redFlagsTriggered }
-}
+  // 3. STRICT INDEPENDENT PASS/FAIL DECISION LOGIC (Section 9, 10, 11)
+  // Never average theory and practical! Both must be >= 80% independently.
+  const t1 = p.theoryExamAttempt1
+  const p1 = p.practicalExamAttempt1
+  const t2 = p.theoryExamAttempt2
+  const p2 = p.practicalExamAttempt2
 
-/** Compute weighted scientific score for a Supervisor Visit */
-export function computeSupervisorVisitScore(
-  domainsState: Record<string, { level: CompetencyLevel; checkedEvidenceIds: string[]; finding: string }>
-) {
-  let weightedSum = 0
-  let totalWeight = 0
-  const weaknesses: string[] = []
-  const strengths: string[] = []
-  const domainScores: { title: string; pct: number; levelLabel: string }[] = []
+  const effectiveTheory = t2 ?? t1
+  const effectivePractical = p2 ?? p1
 
-  for (const dom of SUPERVISOR_SCIENTIFIC_DOMAINS) {
-    const st = domainsState[dom.id]
-    const level = st?.level ?? 0
-    const meta = COMPETENCY_LEVELS.find((l) => l.level === level) || COMPETENCY_LEVELS[0]
-    const evTotal = dom.evidenceChecks.length
-    const evChecked = st?.checkedEvidenceIds?.length ?? 0
-    const evPct = evTotal > 0 ? (evChecked / evTotal) * 100 : meta.pct
-    // Scientific blend: 70% competency rubric level + 30% verified field evidence checks
-    const domainPct = Math.round(meta.pct * 0.7 + evPct * 0.3)
+  const theoryStatus: SeparatedMetrics['theoryStatus'] = !effectiveTheory
+    ? 'pending'
+    : effectiveTheory.score >= PASS_MARK
+      ? 'passed'
+      : 'failed'
 
-    weightedSum += domainPct * dom.weight
-    totalWeight += dom.weight
-    domainScores.push({ title: dom.title, pct: domainPct, levelLabel: meta.label })
+  const practicalStatus: SeparatedMetrics['practicalStatus'] = !effectivePractical
+    ? 'pending'
+    : effectivePractical.score >= PASS_MARK
+      ? 'passed'
+      : 'failed'
 
-    if (domainPct < 65) {
-      weaknesses.push(`تدقيق المشرف: ضعف في ${dom.title.replace(/^\d+\.\s*/, '')} (${domainPct}%)`)
-    } else if (domainPct >= 85) {
-      strengths.push(`تميز علمي: ${dom.title.replace(/^\d+\.\s*/, '')} (${domainPct}%)`)
+  // Determine if Attempt 1 requires Additional Week
+  let additionalTrackNeeded: AdditionalTrack | null = null
+  let needsAdditionalWeek = false
+  if (t1 && p1) {
+    const t1Pass = t1.score >= PASS_MARK
+    const p1Pass = p1.score >= PASS_MARK
+    if (!t1Pass && p1Pass) {
+      additionalTrackNeeded = 'knowledge'
+      needsAdditionalWeek = true
+    } else if (t1Pass && !p1Pass) {
+      additionalTrackNeeded = 'practical'
+      needsAdditionalWeek = true
+    } else if (!t1Pass && !p1Pass) {
+      additionalTrackNeeded = 'both'
+      needsAdditionalWeek = true
     }
   }
 
-  const totalScore = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0
-  return { totalScore, weaknesses, strengths, domainScores }
-}
+  // Compute exact Journey Status (7 official statuses)
+  let journeyStatus: JourneyStatus = 'in_progress'
 
-/**
- * Master live readiness & passing score calculator.
- * Transparently combines:
- * - Daily/Extension Behavioral Evaluations (35%)
- * - Scientific Supervisor Visits (25%)
- * - Plan Tasks & Invoices Progress (20%)
- * - Practical & Final Exam Scores (20%)
- * PLUS direct impact from Follow-up Log entries (scoreImpact), so logging an incident or achievement
- * visibly and immediately updates the final passing %!
- */
-export function computeProgramScore(p: OnboardingProgram): ScoreBreakdown {
-  const dailyList = Object.values(p.dailyEvaluations)
-  // If extended, give extension days (7-9) slightly higher weight (1.5x) so real improvement shows clearly!
-  let dailyAvg: number | null = null
-  if (dailyList.length > 0) {
-    let wSum = 0
-    let wTot = 0
-    for (const d of dailyList) {
-      const w = d.isExtension ? 1.5 : 1
-      wSum += d.score * w
-      wTot += w
-    }
-    dailyAvg = Math.round(wSum / wTot)
-  }
-
-  let supervisorAvg: number | null = null
-  if (p.supervisorVisits.length > 0) {
-    // Latest scientific visit carries 60% weight if multiple exist, else 100%
-    if (p.supervisorVisits.length === 1) {
-      supervisorAvg = p.supervisorVisits[0].totalScore
+  if (!anyActivity && !t1 && !p1) {
+    journeyStatus = 'not_started'
+  } else if (t1 && p1) {
+    const t1Pass = t1.score >= PASS_MARK
+    const p1Pass = p1.score >= PASS_MARK
+    if (t1Pass && p1Pass) {
+      journeyStatus = 'passed_ready'
     } else {
-      const sorted = [...p.supervisorVisits].sort((a, b) => a.date.localeCompare(b.date))
-      const latest = sorted[sorted.length - 1].totalScore
-      const earlierAvg =
-        sorted.slice(0, -1).reduce((s, v) => s + v.totalScore, 0) / (sorted.length - 1)
-      supervisorAvg = Math.round(latest * 0.65 + earlierAvg * 0.35)
+      // Failed at least one on Attempt 1 -> check Attempt 2 for whichever failed!
+      const needT2 = !t1Pass
+      const needP2 = !p1Pass
+      const hasAllRequiredReExams = (!needT2 || !!t2) && (!needP2 || !!p2)
+
+      if (hasAllRequiredReExams) {
+        const finalTheoryPass = (t2 ?? t1).score >= PASS_MARK
+        const finalPracticalPass = (p2 ?? p1).score >= PASS_MARK
+        journeyStatus =
+          finalTheoryPass && finalPracticalPass ? 'passed_ready' : 'failed_admin_decision'
+      } else {
+        // Still in Additional Week or awaiting re-eval
+        const allAddDaysDone =
+          !!p.additionalWeek &&
+          p.additionalWeek.schedule.length > 0 &&
+          p.additionalWeek.schedule.every((d) => d.completed)
+        journeyStatus = allAddDaysDone ? 'awaiting_re_eval' : 'in_additional_training'
+      }
     }
+  } else if (t1 || p1) {
+    // Only one exam recorded -> strictly "بانتظار التقييم النهائي" (NOT pass, NOT fail!)
+    journeyStatus = 'awaiting_final_eval'
+  } else {
+    // No final exams recorded yet
+    const days1to14Done = Array.from({ length: 14 }, (_, i) => i + 1).every(
+      (d) => dayStatuses[d]?.status === 'completed'
+    )
+    journeyStatus = days1to14Done || p.currentDay >= 15 ? 'awaiting_final_eval' : 'in_progress'
   }
 
-  // Plan tasks up to currentDay (or all totalDays if passed/failed)
-  const relevantTasks = PLAN_TASKS.filter((t) => t.day <= p.totalDays)
-  const doneTasks = relevantTasks.filter((t) => p.taskProgress[t.id]?.done).length
-  const dueTasks = relevantTasks.filter((t) => t.day <= Math.min(p.currentDay, p.totalDays))
-  const doneDueTasks = dueTasks.filter((t) => p.taskProgress[t.id]?.done).length
-  const taskCompletionPct = dueTasks.length > 0 ? (doneDueTasks / dueTasks.length) * 100 : 100
-
-  const invoiceTarget = p.wasExtended ? 6 : 5
-  const invoicePct = Math.min(100, (p.invoices / invoiceTarget) * 100)
-  const planAndInvoicesPct = Math.round(taskCompletionPct * 0.65 + invoicePct * 0.35)
-
-  // Exam & Practical
-  let examAndPracticalPct: number | null = null
-  if (p.finalExamScore != null && p.practicalScore != null) {
-    examAndPracticalPct = Math.round(p.finalExamScore * 0.55 + p.practicalScore * 0.45)
-  } else if (p.finalExamScore != null) {
-    examAndPracticalPct = p.finalExamScore
-  } else if (p.practicalScore != null) {
-    examAndPracticalPct = p.practicalScore
-  }
-
-  // Dynamic normalization across available components so early days still show a true live readiness %!
-  const parts: { val: number; weight: number }[] = []
-  if (dailyAvg !== null) parts.push({ val: dailyAvg, weight: 35 })
-  if (supervisorAvg !== null) parts.push({ val: supervisorAvg, weight: 25 })
-  parts.push({ val: planAndInvoicesPct, weight: 20 })
-  if (examAndPracticalPct !== null) parts.push({ val: examAndPracticalPct, weight: 20 })
-
-  const activeWeightSum = parts.reduce((s, x) => s + x.weight, 0)
-  const baseWeightedScore =
-    activeWeightSum > 0
-      ? Math.round(parts.reduce((s, x) => s + x.val * x.weight, 0) / activeWeightSum)
-      : 0
-
-  // Direct impact from Follow-up Log!
-  const rawImpact = p.followUpLog.reduce((s, e) => s + (e.scoreImpact || 0), 0)
-  const followUpImpact = Math.max(-25, Math.min(15, rawImpact))
-
-  const finalScore = Math.max(0, Math.min(100, baseWeightedScore + followUpImpact))
-  const isPassing = finalScore >= PASS_THRESHOLD
-  const gapToPass = Math.max(0, PASS_THRESHOLD - finalScore)
-
-  // Collect outside warnings (visible directly on the outside card!)
-  const outsideWarnings: { label: string; severity: 'warning' | 'critical'; day?: number }[] = []
-  const seenLabels = new Set<string>()
-
-  const pushWarning = (label: string, severity: 'warning' | 'critical', day?: number) => {
-    const key = label.trim()
-    if (!key || seenLabels.has(key)) return
-    seenLabels.add(key)
-    outsideWarnings.push({ label: key, severity, day })
-  }
-
-  // 1. Critical/warning incidents from Follow-up Log (most recent first)
-  const sortedLogs = [...p.followUpLog].sort((a, b) => b.date.localeCompare(a.date))
-  for (const log of sortedLogs) {
-    if (log.severity === 'critical' || log.scoreImpact < 0) {
-      pushWarning(
-        `${log.title}${log.scoreImpact < 0 ? ` (${log.scoreImpact}%)` : ''}`,
-        log.severity === 'critical' ? 'critical' : 'warning',
-        log.day
-      )
-    }
-  }
-
-  // 2. Weaknesses from daily evaluations (latest days first)
-  const sortedDays = Object.values(p.dailyEvaluations).sort((a, b) => b.day - a.day)
-  for (const d of sortedDays) {
-    const def = DAY_EVALUATIONS[d.day]
-    for (const w of d.weaknesses) {
-      const isRedFlag =
-        def?.questions
-          .filter((q) => q.mode === 'red_flags')
-          .some((q) => q.options.some((o) => (o.shortIssueLabel || o.text) === w && d.checkedOptionIds.includes(o.id))) ??
-        false
-      pushWarning(`${w} (يوم ${d.day})`, isRedFlag ? 'critical' : 'warning', d.day)
-    }
-  }
-
-  // 3. Weaknesses from latest supervisor scientific visit
-  if (p.supervisorVisits.length > 0) {
-    const latestSup = [...p.supervisorVisits].sort((a, b) => b.date.localeCompare(a.date))[0]
-    for (const w of latestSup.weaknesses) {
-      pushWarning(w, 'warning', latestSup.day)
-    }
-  }
-
-  // 4. Invoice/exam deficits
-  if (p.currentDay >= 4 && p.invoices < invoiceTarget) {
-    pushWarning(`الفواتير أقل من المستهدف (${p.invoices}/${invoiceTarget})`, 'warning')
-  }
-  if (p.finalExamScore != null && p.finalExamScore < 80) {
-    pushWarning(`الاختبار النهائي أقل من 80% (${p.finalExamScore}%)`, 'critical')
-  }
-
-  // Missing reasons before graduation
-  const missingReasons: string[] = []
-  if (finalScore < PASS_THRESHOLD) {
-    missingReasons.push(`نسبة الاجتياز الإجمالية (${finalScore}%) أقل من حد النجاح (80%) بفارق ${gapToPass}%`)
-  }
-  if (dailyAvg !== null && dailyAvg < 75) {
-    missingReasons.push(`متوسط تقييمات النخبة اليومية منخفض (${dailyAvg}%)`)
-  }
-  if (supervisorAvg === null) {
-    missingReasons.push('لم تُسجّل زيارة المشرف العلمية بعد')
-  } else if (supervisorAvg < 75) {
-    missingReasons.push(`نتيجة زيارة المشرف العلمية (${supervisorAvg}%) أقل من المعيار`)
-  }
-  if (p.invoices < invoiceTarget) {
-    missingReasons.push(`لم يحقق مستهدف الفواتير (${p.invoices} من ${invoiceTarget})`)
-  }
-  if (p.finalExamScore === null) {
-    missingReasons.push('لم يُرصد الاختبار النهائي بعد')
-  } else if (p.finalExamScore < 80) {
-    missingReasons.push(`الاختبار النهائي (${p.finalExamScore}%) أقل من 80%`)
-  }
-  if (followUpImpact < 0) {
-    missingReasons.push(`سجل المتابعة تسبّب في خصم (${followUpImpact}%) من النتيجة النهائية`)
-  }
-  if (doneTasks < relevantTasks.length && p.currentDay >= p.totalDays) {
-    missingReasons.push(`متبقٍ ${relevantTasks.length - doneTasks} بند لم يكتمل في الخطة`)
-  }
-
-  // Strengths
-  const strengths: string[] = []
-  const seenStr = new Set<string>()
-  const addStr = (s: string) => {
-    if (!seenStr.has(s)) {
-      seenStr.add(s)
-      strengths.push(s)
-    }
-  }
-  for (const log of sortedLogs) {
-    if (log.severity === 'positive') {
-      addStr(`${log.title}${log.scoreImpact > 0 ? ` (+${log.scoreImpact}%)` : ''}`)
-    }
-  }
-  if (p.supervisorVisits.length > 0) {
-    const latestSup = [...p.supervisorVisits].sort((a, b) => b.date.localeCompare(a.date))[0]
-    latestSup.strengths.forEach(addStr)
-  }
-  if (dailyAvg !== null && dailyAvg >= 85) {
-    addStr(`أداء يومي ممتاز مع النخبة (${dailyAvg}%)`)
-  }
-  if (p.invoices >= invoiceTarget) {
-    addStr(`تجاوز مستهدف الفواتير (${p.invoices} فاتورة)`)
+  // 4. Readiness & Mentor Incentive (400 SAR)
+  const isReadyForSales = journeyStatus === 'passed_ready'
+  let incentiveStatus: IncentiveStatus = 'not_eligible'
+  if (isReadyForSales) {
+    incentiveStatus = p.incentiveApproved ? 'approved' : 'eligible_pending_approval'
   }
 
   return {
-    dailyAvg,
-    dailyWeight: 35,
-    supervisorAvg,
-    supervisorWeight: 25,
-    planAndInvoicesPct,
-    planWeight: 20,
-    examAndPracticalPct,
-    examWeight: 20,
-    baseWeightedScore,
-    followUpImpact,
-    finalScore,
-    passThreshold: PASS_THRESHOLD,
-    isPassing,
-    gapToPass,
-    missingReasons,
-    outsideWarnings,
-    strengths,
+    journeyStatus,
+    completedDaysCount,
+    dayStatuses,
+    completedTasksCount,
+    totalTasksCount,
+    taskCompletionPct,
+    completedCoursesCount,
+    totalCoursesCount,
+    academyCompletionPct,
+    skillLevels,
+    openGapsCount,
+    resolvedGapsCount,
+    effectiveTheory,
+    effectivePractical,
+    theoryStatus,
+    practicalStatus,
+    additionalTrackNeeded,
+    needsAdditionalWeek,
+    isReadyForSales,
+    incentiveStatus,
+    strengths: Array.from(strengthsSet).slice(0, 6),
+    weakSkillsDays1To13,
+    pendingEvaluationSkillsCount,
+    practiceTotals,
   }
 }

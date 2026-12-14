@@ -1,162 +1,299 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Award,
   Calendar,
   CalendarPlus,
-  CheckCircle2,
-  ClipboardCheck,
   FileText,
-  Flame,
+  GraduationCap,
   Microscope,
-  PlayCircle,
   RefreshCw,
   ScrollText,
-  UserCheck,
 } from 'lucide-react'
-import { computeProgramScore } from '../data/scoring'
-import { DAY_TITLES, PLAN_TASKS } from '../data/templates'
+import { DEFAULT_ADDITIONAL_WEEK_SCHEDULE, PASS_MARK } from '../data/curriculum15'
+import {
+  ADDITIONAL_TRACK_LABELS,
+  computeProgramMetrics,
+  JOURNEY_STATUS_META,
+} from '../data/scoring'
 import type {
+  AdditionalWeekPlan,
   EliteMentor,
   FollowUpEntry,
-  OnboardingProgram,
-  PlanTaskTemplate,
-  SavedDailyEvaluation,
-  SavedSupervisorVisit,
+  OnboardingProgram15,
+  PracticalExamAttempt,
+  SavedDailyEval15,
+  SupervisorFollowUpVisit,
+  TaskExecutionStatus,
+  TheoreticalExamAttempt,
+  TrainingGap,
+  UserRoleView,
 } from '../data/types'
-import { DailyBehavioralEval } from './DailyBehavioralEval'
+import { AdditionalWeekPanel } from './AdditionalWeekPanel'
+import { DayDetailView } from './DayDetailView'
 import { FollowUpLogPanel } from './FollowUpLogPanel'
-import { FullReportModal } from './FullReportModal'
-import { ReadinessGauge } from './ReadinessGauge'
-import { ChangeEliteModal, ExtendProgramModal } from './RegisterModals'
-import { SupervisorScientificVisit } from './SupervisorScientificVisit'
+import { ProgressDashboardPanel } from './ProgressDashboardPanel'
+import { ReadinessCertificatePanel } from './ReadinessCertificatePanel'
+import { ChangeEliteModal } from './RegisterModals'
+import { ReportsModal15 } from './ReportsModal15'
+import { SupervisorFollowUpPanel } from './SupervisorFollowUpPanel'
 
-type Tab = 'plan' | 'supervisor' | 'log'
+type DetailTab = 'journey' | 'additional' | 'certification' | 'supervisor' | 'log'
 
 interface Props {
-  program: OnboardingProgram
+  program: OnboardingProgram15
   elites: EliteMentor[]
+  roleView: UserRoleView
   onBack: () => void
-  onUpdateProgram: (updated: OnboardingProgram, toastMsg?: string) => void
+  onUpdateProgram: (updated: OnboardingProgram15, toastMsg?: string) => void
 }
 
-export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Props) {
-  const [tab, setTab] = useState<Tab>('plan')
-  const [selectedDay, setSelectedDay] = useState<number>(Math.min(program.currentDay, program.totalDays))
-  const [showDayEval, setShowDayEval] = useState<boolean>(false)
+export function ProgramDetail({ program, elites, roleView, onBack, onUpdateProgram }: Props) {
+  const [tab, setTab] = useState<DetailTab>('journey')
+  const [selectedDay, setSelectedDay] = useState<number>(Math.min(15, Math.max(1, program.currentDay)))
   const [showChangeElite, setShowChangeElite] = useState(false)
-  const [showExtend, setShowExtend] = useState(false)
-  const [showReport, setShowReport] = useState(false)
-  const [closeFeedback, setCloseFeedback] = useState<{ ok: boolean; msg: string } | null>(null)
-  const evalRef = useRef<HTMLDivElement | null>(null)
+  const [showReports, setShowReports] = useState(false)
 
   useEffect(() => {
-    setSelectedDay(Math.min(program.currentDay, program.totalDays))
-    setShowDayEval(false)
+    setSelectedDay(Math.min(15, Math.max(1, program.currentDay)))
+    setTab('journey')
   }, [program.id])
 
-  const score = computeProgramScore(program)
-  const statusMap: Record<OnboardingProgram['status'], [string, string]> = {
-    active: ['جارٍ', 'm'],
-    extended: ['تمديد 3 أيام', 'y'],
-    passed: ['تخرّج بنجاح 🎉', 'g'],
-    failed: ['لم يجتز', 'r'],
+  const metrics = computeProgramMetrics(program)
+  const stMeta = JOURNEY_STATUS_META[metrics.journeyStatus]
+
+  function updateTaskStatus(taskId: string, status: TaskExecutionStatus) {
+    const now = new Date().toISOString().slice(0, 10)
+    onUpdateProgram({
+      ...program,
+      started: true,
+      currentDay: Math.max(program.currentDay, selectedDay),
+      taskProgress: {
+        ...program.taskProgress,
+        [taskId]: { status, updatedAt: now },
+      },
+    })
   }
 
-  function handleSaveDaily(day: number, evaluation: SavedDailyEvaluation) {
-    const newLogEntry: FollowUpEntry = {
-      id: `FL-D${day}-${Date.now().toString().slice(-4)}`,
-      date: evaluation.savedAt,
-      day,
-      category: evaluation.isExtension ? 'extension_eval' : 'daily_eval',
-      title: evaluation.isExtension ? `تقييم التمديد العلاجي – اليوم ${day}` : `تقييم النخبة اليومي – اليوم ${day}`,
-      summary: `الدرجة ${evaluation.score}% · ${evaluation.weaknesses.length ? `${evaluation.weaknesses.length} ملاحظة ضعف` : 'أداء مكتمل دون ملاحظات سلبية'}`,
-      details:
-        evaluation.note ||
-        (evaluation.weaknesses.length
-          ? `ملاحظات الضعف المرصودة:\n- ${evaluation.weaknesses.join('\n- ')}`
-          : 'أنجز كافة السلوكيات الإيجابية المطلوبة لليوم.'),
-      author: evaluation.author,
-      authorRole: 'elite',
-      scoreImpact: 0,
-      severity: evaluation.score >= 80 ? 'positive' : evaluation.score >= 65 ? 'warning' : 'critical',
-      snapshot: {
-        score: evaluation.score,
-        checkedLabels: evaluation.strengths,
-        missedLabels: evaluation.weaknesses,
+  function toggleAcademyCourse(day: number, course: string) {
+    const key = `${day}:${course}`
+    onUpdateProgram({
+      ...program,
+      started: true,
+      academyProgress: {
+        ...program.academyProgress,
+        [key]: !program.academyProgress[key],
       },
-    }
-
-    const filteredLog = program.followUpLog.filter(
-      (l) => !(l.day === day && (l.category === 'daily_eval' || l.category === 'extension_eval'))
-    )
-
-    onUpdateProgram(
-      {
-        ...program,
-        currentDay: Math.max(program.currentDay, Math.min(day, program.totalDays)),
-        dailyEvaluations: { ...program.dailyEvaluations, [day]: evaluation },
-        followUpLog: [newLogEntry, ...filteredLog],
-      },
-      `تم حفظ تقييم نهاية اليوم ${day} (${evaluation.score}%) وتحديث نسبة الاجتياز`
-    )
+    })
   }
 
-  function handleSaveSupervisorVisit(visit: SavedSupervisorVisit) {
-    const recLabel =
-      visit.recommendation === 'ready'
-        ? 'جاهز للاستقلال والتخرّج'
-        : visit.recommendation === 'needs_coaching'
-          ? 'يحتاج متابعة مكثفة'
-          : 'يوصى بالتمديد 3 أيام'
-
+  function saveDailyEval(day: number, evalData: SavedDailyEval15) {
     const logEntry: FollowUpEntry = {
-      id: `FL-${visit.id}`,
-      date: visit.date,
-      day: visit.day,
-      category: 'supervisor_visit',
-      title: `زيارة المشرف العلمية (اليوم ${visit.day})`,
-      summary: `النتيجة العلمية: ${visit.totalScore}% · التوصية: ${recLabel}`,
-      details: `${visit.summary}\n\nخطة العمل:\n${visit.actionPlan}`,
-      author: visit.supervisorName,
-      authorRole: 'supervisor',
-      scoreImpact: 0,
-      severity: visit.totalScore >= 80 ? 'positive' : visit.totalScore >= 65 ? 'warning' : 'critical',
-      snapshot: {
-        score: visit.totalScore,
-        recommendation: recLabel,
-        missedLabels: visit.weaknesses,
-        checkedLabels: visit.strengths,
-      },
+      id: `FL15-D${day}-${Date.now().toString().slice(-4)}`,
+      date: evalData.savedAt,
+      day,
+      category: 'daily_eval',
+      title: `نموذج المتابعة اليومية – اليوم ${day}`,
+      summary: `الأسئلة الشفهية: ${evalData.knowledge.oralAnswered}/3 · ممارسة: ${evalData.practiceMetrics.customersServed} عميل`,
+      details: `نقاط القوة: ${evalData.feedback.strengths || '—'}\nنقطة التطوير: ${evalData.feedback.mainDevPoint || '—'}\nالمطلوب لليوم التالي: ${evalData.feedback.nextDayFocus || '—'}`,
+      author: evalData.author,
+      authorRole: 'elite',
+      severity: evalData.needsReviewFlag ? 'warning' : 'positive',
     }
+
+    const filteredLogs = program.followUpLog.filter(
+      (l) => !(l.day === day && l.category === 'daily_eval')
+    )
 
     onUpdateProgram(
       {
         ...program,
-        supervisorVisits: [...program.supervisorVisits, visit],
+        started: true,
+        currentDay: Math.max(program.currentDay, Math.min(15, day)),
+        dailyEvals: { ...program.dailyEvals, [day]: evalData },
+        followUpLog: [logEntry, ...filteredLogs],
+      },
+      `تم حفظ المتابعة اليومية لليوم ${day} بنجاح`
+    )
+  }
+
+  function addGap(gap: TrainingGap) {
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const logEntry: FollowUpEntry = {
+      id: `FL15-G-${Date.now().toString().slice(-4)}`,
+      date: now,
+      day: selectedDay,
+      category: 'gap_logged',
+      title: `تسجيل فجوة تدريبية: ${gap.area}`,
+      summary: gap.description,
+      details: `النشاط المطلوب: ${gap.requiredActivity}\nالتطبيق العملي: ${gap.practicalApplication}`,
+      author: program.eliteName,
+      authorRole: 'elite',
+      severity: 'warning',
+    }
+    onUpdateProgram(
+      {
+        ...program,
+        gaps: [gap, ...program.gaps],
         followUpLog: [logEntry, ...program.followUpLog],
       },
-      `تم اعتماد زيارة المشرف العلمية (${visit.totalScore}%)`
+      `تم تسجيل فجوة تدريبية في محور «${gap.area}»`
     )
   }
 
-  function handleAddFollowUp(entry: FollowUpEntry) {
+  function updateGap(updatedGap: TrainingGap) {
+    onUpdateProgram({
+      ...program,
+      gaps: program.gaps.map((g) => (g.id === updatedGap.id ? updatedGap : g)),
+    })
+  }
+
+  function deleteGap(gapId: string) {
     onUpdateProgram(
       {
         ...program,
-        followUpLog: [entry, ...program.followUpLog],
+        gaps: program.gaps.filter((g) => g.id !== gapId),
       },
-      `تم تسجيل القيد وتطبيق الأثر (${entry.scoreImpact > 0 ? `+${entry.scoreImpact}%` : `${entry.scoreImpact}%`}) على النتيجة النهائية`
+      'تم حذف الفجوة التدريبية'
     )
   }
 
-  function handleDeleteFollowUp(entryId: string) {
+  function updateDay14Trial(ready: boolean, notes: string) {
+    onUpdateProgram({
+      ...program,
+      day14TrialReady: ready,
+      day14TrialNotes: notes,
+    })
+  }
+
+  function maybeAutoInitAdditionalWeek(nextProg: OnboardingProgram15): OnboardingProgram15 {
+    const m = computeProgramMetrics(nextProg)
+    let updated = nextProg
+    if (m.needsAdditionalWeek && m.additionalTrackNeeded && !updated.additionalWeek) {
+      updated = {
+        ...updated,
+        additionalWeek: {
+          track: m.additionalTrackNeeded,
+          startDate: new Date().toISOString().slice(0, 10),
+          totalDays: 6,
+          reEvalDate: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10),
+          schedule: DEFAULT_ADDITIONAL_WEEK_SCHEDULE.map((d) => ({ ...d, completed: false, notes: '' })),
+        },
+      }
+    }
+    if (m.isReadyForSales && !updated.certifiedAt) {
+      updated = { ...updated, certifiedAt: new Date().toISOString().slice(0, 10) }
+    }
+    return updated
+  }
+
+  function saveTheoryExam(attempt: 1 | 2, data: TheoreticalExamAttempt) {
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const logEntry: FollowUpEntry = {
+      id: `FL15-TH-${Date.now().toString().slice(-4)}`,
+      date: now,
+      day: 15,
+      category: attempt === 1 ? 'final_exam_theory' : 're_eval_result',
+      title: attempt === 1
+        ? `الاختبار النظري النهائي: ${data.score}% (${data.passed ? 'اجتاز' : 'لم يجتز'})`
+        : `إعادة الاختبار النظري (المحاولة 2): ${data.score}% (${data.passed ? 'اجتاز' : 'لم يجتز'})`,
+      summary: `حد الاجتياز ${PASS_MARK}% · المحاور الضعيفة: ${data.weakAxes.length ? data.weakAxes.join('، ') : 'لا يوجد'}`,
+      details: data.notes || `نتيجة الاختبار النظري: ${data.score}%`,
+      author: data.evaluatorName,
+      authorRole: 'training',
+      severity: data.passed ? 'positive' : 'critical',
+    }
+
+    const base: OnboardingProgram15 = {
+      ...program,
+      started: true,
+      currentDay: 15,
+      theoryExamAttempt1: attempt === 1 ? data : program.theoryExamAttempt1,
+      theoryExamAttempt2: attempt === 2 ? data : program.theoryExamAttempt2,
+      followUpLog: [logEntry, ...program.followUpLog],
+    }
+
+    const finalized = maybeAutoInitAdditionalWeek(base)
+    const nextMetrics = computeProgramMetrics(finalized)
+    const extraMsg =
+      nextMetrics.isReadyForSales
+        ? ' — اجتاز الاختبارين وأصبح «جاهز للبيع» ✓'
+        : nextMetrics.journeyStatus === 'failed_admin_decision'
+          ? ' — لم يجتز المحاولة الثانية (بانتظار القرار الإداري)'
+          : nextMetrics.needsAdditionalWeek && attempt === 1
+            ? ` — تم فتح أسبوع التأهيل الإضافي (${ADDITIONAL_TRACK_LABELS[nextMetrics.additionalTrackNeeded!]})`
+            : ''
+
+    onUpdateProgram(finalized, `تم حفظ نتيجة الاختبار النظري (${data.score}%)${extraMsg}`)
+  }
+
+  function savePracticalExam(attempt: 1 | 2, data: PracticalExamAttempt) {
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    const logEntry: FollowUpEntry = {
+      id: `FL15-PR-${Date.now().toString().slice(-4)}`,
+      date: now,
+      day: 15,
+      category: attempt === 1 ? 'final_exam_practical' : 're_eval_result',
+      title: attempt === 1
+        ? `الاختبار العملي النهائي: ${data.totalScore}% (${data.passed ? 'اجتاز' : 'لم يجتز'})`
+        : `إعادة الاختبار العملي (المحاولة 2): ${data.totalScore}% (${data.passed ? 'اجتاز' : 'لم يجتز'})`,
+      summary: `المقيّم: ${data.evaluatorName} · حد الاجتياز ${PASS_MARK}%`,
+      details: `${data.notes || ''}\nالفجوات: ${data.gapsToFix.join('، ') || 'لا يوجد'}`,
+      author: data.evaluatorName,
+      authorRole: 'supervisor',
+      severity: data.passed ? 'positive' : 'critical',
+    }
+
+    const base: OnboardingProgram15 = {
+      ...program,
+      started: true,
+      currentDay: 15,
+      practicalExamAttempt1: attempt === 1 ? data : program.practicalExamAttempt1,
+      practicalExamAttempt2: attempt === 2 ? data : program.practicalExamAttempt2,
+      followUpLog: [logEntry, ...program.followUpLog],
+    }
+
+    const finalized = maybeAutoInitAdditionalWeek(base)
+    const nextMetrics = computeProgramMetrics(finalized)
+    const extraMsg =
+      nextMetrics.isReadyForSales
+        ? ' — اجتاز الاختبارين وأصبح «جاهز للبيع» ✓'
+        : nextMetrics.journeyStatus === 'failed_admin_decision'
+          ? ' — لم يجتز المحاولة الثانية (بانتظار القرار الإداري)'
+          : nextMetrics.needsAdditionalWeek && attempt === 1
+            ? ` — تم فتح أسبوع التأهيل الإضافي (${ADDITIONAL_TRACK_LABELS[nextMetrics.additionalTrackNeeded!]})`
+            : ''
+
+    onUpdateProgram(finalized, `تم حفظ نتيجة الاختبار العملي (${data.totalScore}%)${extraMsg}`)
+  }
+
+  function updateAdditionalWeek(plan: AdditionalWeekPlan) {
+    onUpdateProgram({
+      ...program,
+      additionalWeek: plan,
+    })
+  }
+
+  function saveSupervisorVisit(visit: SupervisorFollowUpVisit) {
+    const logEntry: FollowUpEntry = {
+      id: `FL15-${visit.id}`,
+      date: `${visit.date} 18:00`,
+      day: visit.day,
+      category: 'supervisor_visit',
+      title: `زيارة متابعة مشرف المبيعات (اليوم ${visit.day})`,
+      summary: visit.supervisorNotes.slice(0, 120),
+      details: `ملاحظات المشرف: ${visit.supervisorNotes}\nتوجيه للنخبة: ${visit.mentorDirectives}\nتوجيه للبائع: ${visit.traineeDirectives}\nإجراءات المتابعة: ${visit.followUpActions}`,
+      author: visit.supervisorName,
+      authorRole: 'supervisor',
+      severity: visit.readinessAssessment === 'needs_gap_plan' ? 'warning' : 'positive',
+    }
     onUpdateProgram(
       {
         ...program,
-        followUpLog: program.followUpLog.filter((x) => x.id !== entryId),
+        supervisorVisits: [visit, ...program.supervisorVisits],
+        followUpLog: [logEntry, ...program.followUpLog],
       },
-      'تم حذف القيد وإعادة حساب نسبة الاجتياز'
+      'تم حفظ زيارة متابعة مشرف المبيعات بنجاح'
     )
   }
 
@@ -165,24 +302,17 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
     if (!target) return
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
     const logEntry: FollowUpEntry = {
-      id: `FL-CHG-${Date.now().toString().slice(-5)}`,
+      id: `FL15-CHG-${Date.now().toString().slice(-4)}`,
       date: now,
       day: program.currentDay,
       category: 'mentor_change',
       title: `تعديل بائع النخبة إلى ${target.name}`,
-      summary: `تم نقل التدريب من ${program.eliteName} إلى ${target.name} (${target.showroomName}).`,
-      details: `السبب: ${reason}\nالمعرض الجديد: ${target.showroomName}`,
+      summary: `نقل من ${program.eliteName} إلى ${target.name} (${target.showroomName}).`,
+      details: `السبب: ${reason}\nمدير المعرض الجديد: ${target.storeManagerName}`,
       author: program.supervisorName,
       authorRole: 'supervisor',
-      scoreImpact: 0,
       severity: 'info',
-      snapshot: {
-        oldMentorName: program.eliteName,
-        newMentorName: target.name,
-        reason,
-      },
     }
-
     onUpdateProgram(
       {
         ...program,
@@ -190,215 +320,63 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
         eliteName: target.name,
         showroomCode: target.showroomCode,
         showroomName: target.showroomName,
+        storeManagerName: target.storeManagerName,
         supervisorName: target.supervisorName,
         followUpLog: [logEntry, ...program.followUpLog],
       },
-      `تم تعديل بائع النخبة إلى ${target.name} بنجاح`
-    )
-  }
-
-  function handleConfirmExtend(mode: 'same' | 'change', newEliteEmpNo: string | null, reason: string) {
-    const target = mode === 'change' && newEliteEmpNo ? elites.find((e) => e.empNo === newEliteEmpNo) : null
-    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
-
-    const logEntry: FollowUpEntry = {
-      id: `FL-EXT-${Date.now().toString().slice(-5)}`,
-      date: now,
-      day: program.currentDay,
-      category: 'program_extension',
-      title: target
-        ? `تمديد التدريب (+3 أيام) مع تغيير النخبة إلى ${target.name}`
-        : `تمديد التدريب (+3 أيام) مع نفس النخبة (${program.eliteName})`,
-      summary: `تم فتح أيام التمديد العلاجية (7، 8، 9) بمهام وتقييم علاجي مختلف. ${reason}`,
-      details: `قرار التمديد: ${target ? `تغيير بائع النخبة من ${program.eliteName} إلى ${target.name}` : `الاستمرار مع نفس بائع النخبة ${program.eliteName}`}\nسبب التمديد: ${reason}`,
-      author: program.supervisorName,
-      authorRole: 'supervisor',
-      scoreImpact: 0,
-      severity: 'warning',
-      snapshot: {
-        oldMentorName: target ? program.eliteName : undefined,
-        newMentorName: target ? target.name : undefined,
-        reason,
-      },
-    }
-
-    onUpdateProgram(
-      {
-        ...program,
-        status: 'extended',
-        wasExtended: true,
-        totalDays: 9,
-        currentDay: Math.max(7, program.currentDay),
-        extensionReason: reason,
-        extensionChangedMentor: !!target,
-        eliteEmpNo: target ? target.empNo : program.eliteEmpNo,
-        eliteName: target ? target.name : program.eliteName,
-        showroomCode: target ? target.showroomCode : program.showroomCode,
-        showroomName: target ? target.showroomName : program.showroomName,
-        supervisorName: target ? target.supervisorName : program.supervisorName,
-        followUpLog: [logEntry, ...program.followUpLog],
-      },
-      'تم تفعيل تمديد 3 أيام (أيام 7–9) وفتح المهام والتقييم العلاجي!'
-    )
-    setCloseFeedback(null)
-    setTab('plan')
-    setSelectedDay(7)
-    setShowDayEval(false)
-  }
-
-  function handleCloseProgram() {
-    if (score.finalScore >= 80) {
-      onUpdateProgram(
-        { ...program, status: 'passed' },
-        `مبروك! تخرّج ${program.newName} بنسبة اجتياز ${score.finalScore}% 🎉`
-      )
-      setCloseFeedback({
-        ok: true,
-        msg: `تم اعتماد تخرّج البائع ${program.newName} بنجاح بنسبة ${score.finalScore}% 🎉 — تبدأ خطة المتابعة 30/60/90 مع المشرف.`,
-      })
-    } else if (!program.wasExtended) {
-      setCloseFeedback({
-        ok: false,
-        msg: `نسبة الاجتياز الحالية (${score.finalScore}%) أقل من 80% — يُنصح بتمديد التدريب +3 أيام مع اختيار الاستمرار مع نفس النخبة أو تغييره.`,
-      })
-      setShowExtend(true)
-    } else {
-      onUpdateProgram(
-        { ...program, status: 'failed' },
-        `أُغلق البرنامج بعد التمديد بنسبة ${score.finalScore}% (أقل من 80%)`
-      )
-      setCloseFeedback({
-        ok: false,
-        msg: `أُغلق البرنامج بعد انتهاء فترة التمديد بنسبة ${score.finalScore}% (أقل من حد التخرّج 80%). يُرفع التقرير الشامل لإدارة الموارد البشرية.`,
-      })
-    }
-  }
-
-  function toggleTask(taskId: number, done: boolean, value?: number) {
-    const nextProg = {
-      ...program.taskProgress,
-      [taskId]: {
-        done,
-        value: value ?? program.taskProgress[taskId]?.value,
-        doneBy: program.eliteName,
-        doneAt: new Date().toISOString().slice(0, 10),
-      },
-    }
-    const invTask = PLAN_TASKS.find((t) => t.id === taskId && (t.title.includes('فاتور') || t.title.includes('فواتير')))
-    const nextInvoices = invTask && value != null ? Math.max(program.invoices, value) : program.invoices
-
-    onUpdateProgram({
-      ...program,
-      invoices: nextInvoices,
-      taskProgress: nextProg,
-    })
-  }
-
-  function openDayEvaluation() {
-    setShowDayEval(true)
-    setTimeout(() => {
-      evalRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 60)
-  }
-
-  const planDays = Array.from({ length: program.totalDays }, (_, i) => i + 1)
-  const itemsForDay = PLAN_TASKS.filter((t) => t.day === selectedDay)
-  const eliteTasks = itemsForDay.filter((t) => t.owner === 'elite')
-  const sellerTasks = itemsForDay.filter((t) => t.owner === 'seller')
-  const supervisorTasks = itemsForDay.filter((t) => t.owner === 'supervisor')
-  const dayEval = program.dailyEvaluations[selectedDay]
-  const dayDoneCount = itemsForDay.filter((t) => program.taskProgress[t.id]?.done).length
-
-  function renderTaskCard(it: PlanTaskTemplate) {
-    const pr = program.taskProgress[it.id]
-    const done = !!pr?.done
-    return (
-      <div key={it.id} className={`ditem ${done ? 'done' : ''}`}>
-        <button
-          type="button"
-          className="tick-btn"
-          onClick={() => toggleTask(it.id, !done)}
-          title={done ? 'إلغاء الإتمام' : 'تأشير كمُنجز'}
-        >
-          {done ? '✓' : ''}
-        </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 900, fontSize: 14.5 }}>
-            {it.title}
-            <span className={`owner-tag ${it.owner}`}>
-              {it.owner === 'elite' ? 'النخبة' : it.owner === 'seller' ? 'البائع الجديد' : 'المشرف'}
-            </span>
-          </div>
-          <div className="mini muted" style={{ marginTop: 2 }}>{it.details}</div>
-          <div className="row" style={{ gap: 8, marginTop: 6 }}>
-            {it.courseTitle && (
-              <span className="chip m" style={{ fontSize: 11.5 }}>
-                <PlayCircle size={13} /> فيديو / دورة: {it.courseTitle}
-              </span>
-            )}
-            {it.kind === 'target' && it.target && (
-              <div className="row" style={{ gap: 6 }}>
-                <input
-                  type="number"
-                  min={0}
-                  className="input sm"
-                  style={{ width: 72 }}
-                  value={pr?.value ?? ''}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    toggleTask(it.id, v >= it.target!, v)
-                  }}
-                />
-                <span className="mini muted">من المستهدف ({it.target})</span>
-              </div>
-            )}
-            {done && pr?.doneAt && (
-              <span className="mini" style={{ color: '#059669', fontWeight: 800 }}>
-                ✓ تم الإنجاز ({pr.doneAt})
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      `تم تعديل بائع النخبة إلى ${target.name}`
     )
   }
 
   return (
     <div>
-      {/* Hero */}
+      {/* Hero Header showing ALL required Section 3 fields clearly without duplication */}
       <section className="band plum">
         <div className="wrap">
           <div className="row between" style={{ marginBottom: 10 }}>
-            <button className="btn alt sm" onClick={onBack}>
-              <ArrowRight size={16} /> العودة لكروت النخبة والبرامج
+            <button type="button" className="btn alt sm" onClick={onBack}>
+              <ArrowRight size={16} /> العودة للوحة الرئيسية
             </button>
             <div className="row" style={{ gap: 8 }}>
-              <span className={`chip ${statusMap[program.status][1]}`} style={{ fontSize: 13.5, padding: '4px 12px' }}>
-                {statusMap[program.status][0]}
+              <span className={`chip ${stMeta.chipClass}`} style={{ fontSize: 13.5, padding: '4px 12px' }}>
+                {stMeta.label}
               </span>
-              <span className="kicker">
-                اليوم {program.currentDay} من {program.totalDays}
-              </span>
+              <span className="kicker">اليوم {program.currentDay} من 15 · مكتمل {metrics.completedDaysCount}/15</span>
             </div>
           </div>
 
-          <h1 className="mega" style={{ fontSize: 'clamp(34px, 5vw, 60px)' }}>{program.newName}</h1>
-          <p className="lead" style={{ fontSize: 16 }}>
-            يتدرّب مع بائع النخبة <b>{program.eliteName}</b> في <b>{program.showroomName}</b> ({program.regionName})
-            · ثم يعود لفرعه: <b>{program.homeShowroom}</b> · المشرف: <b>{program.supervisorName}</b>
-          </p>
+          <div className="row between" style={{ alignItems: 'flex-end' }}>
+            <div>
+              <h1 className="mega" style={{ fontSize: 'clamp(32px, 4.6vw, 54px)', margin: '4px 0' }}>
+                {program.newName}
+              </h1>
+              <div className="mini" style={{ opacity: .92, lineHeight: 1.8 }}>
+                الرقم الوظيفي: <b>{program.newEmpNo}</b> · تاريخ بداية التأهيل: <b>{program.startDate}</b> · الإقليم: <b>{program.regionName}</b>
+                <br />
+                معرض التدريب: <b>{program.showroomName}</b> · بائع النخبة المدرب: <b>{program.eliteName}</b> · مدير المعرض: <b>{program.storeManagerName}</b> · مشرف المبيعات: <b>{program.supervisorName}</b>
+              </div>
+            </div>
 
-          <div className="row" style={{ marginTop: 14, gap: 10 }}>
-            <span className={`sticker ${score.finalScore >= 80 ? 'mint' : score.finalScore >= 65 ? 'gold' : 'red'}`}>
-              نسبة الاجتياز الحية: {score.finalScore}%
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn alt sm" onClick={() => setShowChangeElite(true)}>
+                <RefreshCw size={15} /> تعديل النخبة
+              </button>
+              <button type="button" className="btn gold sm" onClick={() => setShowReports(true)}>
+                <FileText size={15} /> التقارير (يومي · مشرف · نهائي)
+              </button>
+            </div>
+          </div>
+
+          <div className="row" style={{ marginTop: 14, gap: 8 }}>
+            <span className="sticker">إنجاز المهام: {metrics.taskCompletionPct}%</span>
+            <span className={`sticker ${metrics.theoryStatus === 'passed' ? 'mint' : metrics.theoryStatus === 'failed' ? 'red' : 'gold'}`}>
+              النظري: {metrics.effectiveTheory ? `${metrics.effectiveTheory.score}%` : 'بانتظار الاختبار'}
             </span>
-            <span className="sticker gold">{program.invoices} فواتير منجزة</span>
-            <span className="sticker">
-              {Object.keys(program.dailyEvaluations).length}/{program.totalDays} تقييم يومي
+            <span className={`sticker ${metrics.practicalStatus === 'passed' ? 'mint' : metrics.practicalStatus === 'failed' ? 'red' : 'gold'}`}>
+              العملي: {metrics.effectivePractical ? `${metrics.effectivePractical.score}%` : 'بانتظار الاختبار'}
             </span>
-            <span className="sticker">
-              {program.supervisorVisits.length} زيارة مشرف علمية
+            <span className={`sticker ${metrics.openGapsCount > 0 ? 'red' : 'mint'}`}>
+              فجوات مفتوحة: {metrics.openGapsCount}
             </span>
           </div>
         </div>
@@ -408,296 +386,153 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
       </section>
 
       <div className="wrap main-pad">
-        {/* Action Bar: Change Elite + Extend +3 Days + Full Report + Close Program */}
-        <div className="row between" style={{ marginTop: 16, gap: 10 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn alt sm" onClick={() => setShowChangeElite(true)}>
-              <RefreshCw size={15} /> تعديل بائع النخبة
-            </button>
-            {!program.wasExtended && program.status === 'active' && (
-              <button className="btn gold sm" onClick={() => setShowExtend(true)}>
-                <CalendarPlus size={15} /> تمديد التدريب (+3 أيام)
-              </button>
+        {/* Strictly Separated 4-Pillar Progress Dashboard (Section 14) */}
+        <ProgressDashboardPanel
+          program={program}
+          metrics={metrics}
+          onJumpToExams={() => {
+            setTab('journey')
+            setSelectedDay(15)
+          }}
+          onJumpToCert={metrics.isReadyForSales ? () => setTab('certification') : undefined}
+          onJumpToAdditional={metrics.needsAdditionalWeek ? () => setTab('additional') : undefined}
+        />
+
+        {/* Strengths & Open Gaps Quick Strip (Section 3) */}
+        <div className="grid g2" style={{ gap: 12, marginTop: 12 }}>
+          <div className="outside-issues clean">
+            <div className="outside-issues-title">نقاط القوة المرصودة ({metrics.strengths.length}):</div>
+            {metrics.strengths.length > 0 ? (
+              <div className="issue-pills">
+                {metrics.strengths.slice(0, 4).map((s, i) => (
+                  <span key={i} className="chip g" style={{ fontSize: 11.5 }}>{s}</span>
+                ))}
+              </div>
+            ) : (
+              <div className="mini muted">تظهر تلقائيًا من التقييمات اليومية والمهارات المتقنة (مستوى 4).</div>
             )}
-            <button className="btn alt sm" onClick={() => setShowReport(true)}>
-              <FileText size={15} /> عرض التقرير الكامل
-            </button>
           </div>
 
-          <div className="row" style={{ gap: 8 }}>
-            <div className="row" style={{ background: '#fff', border: '1.5px solid var(--line)', borderRadius: 30, padding: '4px 12px', gap: 8 }}>
-              <span className="mini muted" style={{ fontWeight: 800 }}>الفواتير:</span>
-              <input
-                type="number"
-                min={0}
-                max={30}
-                className="input sm"
-                style={{ width: 58, padding: '2px 6px' }}
-                value={program.invoices}
-                onChange={(e) => onUpdateProgram({ ...program, invoices: Math.max(0, Number(e.target.value)) })}
-              />
-              <span className="mini muted" style={{ fontWeight: 800 }}>الاختبار %:</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                placeholder="—"
-                className="input sm"
-                style={{ width: 62, padding: '2px 6px' }}
-                value={program.finalExamScore ?? ''}
-                onChange={(e) =>
-                  onUpdateProgram({
-                    ...program,
-                    finalExamScore: e.target.value === '' ? null : Math.min(100, Math.max(0, Number(e.target.value))),
-                  })
-                }
-              />
-            </div>
-
-            {(program.status === 'active' || program.status === 'extended') && (
-              <button className="btn mint sm" onClick={handleCloseProgram}>
-                <CheckCircle2 size={16} /> إنهاء البرنامج وتطبيق التخرّج
-              </button>
+          <div className={`outside-issues ${metrics.openGapsCount === 0 ? 'clean' : ''}`}>
+            <div className="outside-issues-title">الفجوات التدريبية المفتوحة ({metrics.openGapsCount}):</div>
+            {metrics.openGapsCount > 0 ? (
+              <div className="issue-pills">
+                {program.gaps
+                  .filter((g) => g.status !== 'resolved')
+                  .slice(0, 4)
+                  .map((g) => (
+                    <span key={g.id} className="issue-pill">
+                      {g.area}: {g.description.slice(0, 48)}
+                    </span>
+                  ))}
+              </div>
+            ) : (
+              <div className="mini" style={{ color: '#065f46', fontWeight: 800 }}>لا توجد فجوات تدريبية مفتوحة حاليًا.</div>
             )}
           </div>
         </div>
 
-        {closeFeedback && (
-          <div className={`callout ${closeFeedback.ok ? 'success' : 'danger'}`} style={{ marginTop: 12, fontWeight: 800 }}>
-            {closeFeedback.msg}
-          </div>
-        )}
-
-        {/* Prominent Live 80% Readiness Gauge */}
-        <ReadinessGauge score={score} />
-
-        {/* Outside Weaknesses Snapshot */}
-        {score.outsideWarnings.length > 0 && (
-          <div className="outside-issues" style={{ marginTop: 14 }}>
-            <div className="outside-issues-title">
-              الملاحظات ونقاط الضعف الظاهرة على الكارت الخارجي ({score.outsideWarnings.length}):
-            </div>
-            <div className="issue-pills">
-              {score.outsideWarnings.map((w, i) => (
-                <span key={i} className={`issue-pill ${w.severity === 'warning' ? 'warn' : ''}`}>
-                  {w.severity === 'critical' ? '🚨 ' : '⚠️ '}
-                  {w.label}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Main Workspace Tabs (Default = Daily Plan + End-of-Day Evaluation!) */}
+        {/* Main Workspace Tabs */}
         <div className="tabs">
-          <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>
-            <Calendar size={17} /> خطة وبنود الأيام ({program.totalDays} أيام) + تقييم نهاية اليوم
+          <button type="button" className={tab === 'journey' ? 'on' : ''} onClick={() => setTab('journey')}>
+            <Calendar size={17} /> رحلة الـ 15 يومًا (5 مراحل)
           </button>
-          <button className={tab === 'supervisor' ? 'on sup-tab' : ''} onClick={() => setTab('supervisor')}>
-            <Microscope size={17} /> زيارة المشرف العلمية ({program.supervisorVisits.length})
+
+          {/* Additional Week Tab ONLY shown if Attempt 1 failed Theory, Practical, or Both (NEVER shown if passed both!) */}
+          {metrics.needsAdditionalWeek && (
+            <button type="button" className={tab === 'additional' ? 'on' : ''} style={{ borderColor: '#d97706' }} onClick={() => setTab('additional')}>
+              <CalendarPlus size={17} /> أسبوع التأهيل الإضافي – معالجة الفجوات
+            </button>
+          )}
+
+          {/* Certification Tab ONLY shown when BOTH exams >= 80% */}
+          {metrics.isReadyForSales && (
+            <button type="button" className={tab === 'certification' ? 'on sup-tab' : ''} onClick={() => setTab('certification')}>
+              <GraduationCap size={17} /> اعتماد الجاهزية – جاهز للبيع ✓
+            </button>
+          )}
+
+          <button type="button" className={tab === 'supervisor' ? 'on sup-tab' : ''} onClick={() => setTab('supervisor')}>
+            <Microscope size={17} /> متابعة مشرف المبيعات ({program.supervisorVisits.length})
           </button>
-          <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
-            <ScrollText size={17} /> سجل المتابعة المؤثر ({program.followUpLog.length})
+
+          <button type="button" className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
+            <ScrollText size={17} /> سجل المتابعة ({program.followUpLog.length})
           </button>
         </div>
 
-        {/* Tab 1 (DEFAULT): 6/9-Day Calendar -> Daily Tasks (Elite + New Seller videos/courses) -> End-of-Day "قيّم اليوم" Button */}
-        {tab === 'plan' && (
-          <div className="box">
-            <div className="row between" style={{ marginBottom: 12 }}>
-              <div>
-                <div className="h3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Award size={22} color="var(--magenta)" /> تقويم ومهام الأيام ({program.totalDays} أيام)
-                </div>
-                <div className="muted mini">
-                  اختر اليوم لتتابع مهام <b>بائع النخبة</b> مع البائع الجديد، ومهام <b>البائع الجديد</b> (فيديوهات، دورات، فواتير)، وفي آخر اليوم اضغط <b>«قيّم اليوم»</b> لفتح التقييم السلوكي الخاص بهذا اليوم.
-                </div>
-              </div>
-              {program.wasExtended && (
-                <span className="chip y" style={{ fontSize: 13 }}>
-                  <Flame size={14} /> مفعّل: تمديد 3 أيام (7–9) بتقييم علاجي مختلف
-                </span>
-              )}
-            </div>
-
-            {/* Visual Day Calendar Strip */}
-            <div className="day-strip">
-              {planDays.map((d) => {
-                const tasks = PLAN_TASKS.filter((t) => t.day === d)
-                const done = tasks.filter((t) => program.taskProgress[t.id]?.done).length
-                const ev = program.dailyEvaluations[d]
-                const isExt = d > 6
-                const isSel = selectedDay === d
-                const dayDate = new Date(new Date(program.startDate).getTime() + (d - 1) * 864e5)
-                const dateLabel = dayDate.toLocaleDateString('ar-SA-u-nu-latn', { day: 'numeric', month: 'short' })
-
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`day-pill ${isSel ? 'sel' : ''} ${isExt ? 'ext' : ''} ${done === tasks.length && tasks.length > 0 ? 'scored' : ''}`}
-                    style={{ minWidth: 118, flex: '1 1 118px' }}
-                    onClick={() => {
-                      setSelectedDay(d)
-                      setShowDayEval(false)
-                    }}
-                  >
-                    <span className="mini muted" style={{ fontSize: 11 }}>{dateLabel}</span>
-                    <span style={{ fontWeight: 900, fontSize: 14, color: isExt ? '#b45309' : 'var(--magenta)' }}>
-                      {isExt ? `تمديد · يوم ${d}` : `اليوم ${d}`}
-                    </span>
-                    <small style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: '2px 0' }}>
-                      {DAY_TITLES[d]?.replace(/^تمديد \d · /, '')}
-                    </small>
-                    <div className="row" style={{ gap: 5, marginTop: 3 }}>
-                      <span className="chip b" style={{ fontSize: 11, padding: '1px 7px' }}>
-                        بنود {done}/{tasks.length}
-                      </span>
-                      <span
-                        className={`chip ${!ev ? '' : ev.score >= 80 ? 'g' : ev.score >= 65 ? 'y' : 'r'}`}
-                        style={{ fontSize: 11, padding: '1px 7px' }}
-                      >
-                        {ev ? `تقييم ${ev.score}%` : 'لم يُقيّم'}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Selected Day Header */}
-            <div
-              className="row between"
-              style={{
-                background: selectedDay > 6 ? '#fffbeb' : '#fff',
-                border: `2px solid ${selectedDay > 6 ? '#f59e0b' : 'var(--line)'}`,
-                borderRadius: 16,
-                padding: '12px 16px',
-                marginBottom: 14,
-              }}
-            >
-              <div>
-                <div className="row" style={{ gap: 8 }}>
-                  <span className={`chip ${selectedDay > 6 ? 'y' : 'm'}`}>
-                    {selectedDay > 6 ? `يوم تمديد علاجي (${selectedDay - 6} من 3)` : `اليوم ${selectedDay} من 6`}
-                  </span>
-                  <span className="chip b">المنجز: {dayDoneCount} من {itemsForDay.length} بنود</span>
-                  {dayEval && (
-                    <span className={`chip ${dayEval.score >= 80 ? 'g' : dayEval.score >= 65 ? 'y' : 'r'}`}>
-                      تقييم نهاية اليوم: {dayEval.score}%
-                    </span>
-                  )}
-                </div>
-                <div className="h3" style={{ margin: '6px 0 0', fontSize: 22 }}>
-                  {DAY_TITLES[selectedDay]}
-                </div>
-              </div>
-
-              <button type="button" className="btn sm" onClick={openDayEvaluation}>
-                <ClipboardCheck size={16} /> {dayEval ? `عرض / تعديل تقييم اليوم ${selectedDay}` : `قيّم اليوم ${selectedDay}`}
-              </button>
-            </div>
-
-            {/* Section A: Elite Mentor's Tasks with the New Seller */}
-            {eliteTasks.length > 0 && (
-              <div style={{ marginBottom: 18 }}>
-                <div style={{ fontWeight: 900, fontSize: 15.5, color: 'var(--magenta-d)', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
-                  <UserCheck size={18} /> مهام أساسية ينفّذها بائع النخبة مع البائع الجديد في اليوم {selectedDay} ({eliteTasks.filter((t) => program.taskProgress[t.id]?.done).length}/{eliteTasks.length})
-                </div>
-                <div className="dayitems" style={{ marginTop: 6 }}>
-                  {eliteTasks.map(renderTaskCard)}
-                </div>
-              </div>
-            )}
-
-            {/* Section B: New Seller's Own Tasks (Videos, Courses, Practice, Targets) */}
-            {sellerTasks.length > 0 && (
-              <div style={{ marginBottom: 18 }}>
-                <div style={{ fontWeight: 900, fontSize: 15.5, color: '#075985', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
-                  <PlayCircle size={18} /> مهام البائع الجديد اليوم — دورات وفيديوهات ومستهدفات ({sellerTasks.filter((t) => program.taskProgress[t.id]?.done).length}/{sellerTasks.length})
-                </div>
-                <div className="dayitems" style={{ marginTop: 6 }}>
-                  {sellerTasks.map(renderTaskCard)}
-                </div>
-              </div>
-            )}
-
-            {/* Section C: Supervisor Tasks (e.g. Day 6 / Day 9) */}
-            {supervisorTasks.length > 0 && (
-              <div style={{ marginBottom: 18 }}>
-                <div style={{ fontWeight: 900, fontSize: 15.5, color: '#7a5300', display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
-                  <Microscope size={18} /> مهام المشرف في اليوم {selectedDay}
-                </div>
-                <div className="dayitems" style={{ marginTop: 6 }}>
-                  {supervisorTasks.map(renderTaskCard)}
-                </div>
-              </div>
-            )}
-
-            {/* End-of-Day Evaluation CTA Bar (Right at the bottom of the day's tasks!) */}
-            <div
-              ref={evalRef}
-              style={{
-                marginTop: 22,
-                padding: '16px 18px',
-                borderRadius: 18,
-                background: selectedDay > 6
-                  ? 'linear-gradient(135deg, #fff7ed, #fef3c7)'
-                  : 'linear-gradient(135deg, #fdf2f8, #fce7f3)',
-                border: `2px dashed ${selectedDay > 6 ? '#d97706' : 'var(--magenta)'}`,
-              }}
-            >
-              <div className="row between">
-                <div>
-                  <div style={{ fontWeight: 900, fontSize: 16.5, color: selectedDay > 6 ? '#92400e' : 'var(--plum)' }}>
-                    {selectedDay > 6
-                      ? `📋 نهاية يوم التمديد (${selectedDay}) — التقييم العلاجي الخاص بهذا اليوم`
-                      : `📋 نهاية اليوم ${selectedDay} — تقييم بائع النخبة للبائع الجديد`}
-                  </div>
-                  <div className="mini muted" style={{ marginTop: 2 }}>
-                    {dayEval
-                      ? `تم حفظ تقييم اليوم ${selectedDay} بدرجة ${dayEval.score}% (${dayEval.savedAt}). يمكنك فتحه لمراجعة العبارات السلوكية أو تعديلها.`
-                      : `بعد الانتهاء من بنود ومهام اليوم ${selectedDay} أعلاه، يضغط بائع النخبة على «قيّم اليوم» فتظهر العبارات السلوكية الخاصة بهذا اليوم.`}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={selectedDay > 6 ? 'btn gold' : 'btn'}
-                  onClick={() => setShowDayEval((v) => !v)}
-                >
-                  <ClipboardCheck size={17} />
-                  {showDayEval
-                    ? `إخفاء نموذج تقييم اليوم ${selectedDay}`
-                    : dayEval
-                      ? `فتح / تعديل تقييم اليوم ${selectedDay} (${dayEval.score}%)`
-                      : `قيّم اليوم ${selectedDay} الآن`}
-                </button>
-              </div>
-            </div>
-
-            {/* Expanded Per-Day Behavioral Evaluation (Only opens when Elite clicks "قيّم اليوم") */}
-            {showDayEval && (
-              <DailyBehavioralEval
-                program={program}
-                day={selectedDay}
-                onSaveDayEval={handleSaveDaily}
-                onClose={() => setShowDayEval(false)}
-              />
-            )}
-          </div>
+        {/* Tab Views */}
+        {tab === 'journey' && (
+          <DayDetailView
+            program={program}
+            metrics={metrics}
+            roleView={roleView}
+            selectedDay={selectedDay}
+            onSelectDay={setSelectedDay}
+            onUpdateTaskStatus={updateTaskStatus}
+            onToggleAcademyCourse={toggleAcademyCourse}
+            onSaveDailyEval={saveDailyEval}
+            onAddGap={addGap}
+            onUpdateGap={updateGap}
+            onDeleteGap={deleteGap}
+            onUpdateDay14Trial={updateDay14Trial}
+            onSaveTheoryExam={saveTheoryExam}
+            onSavePracticalExam={savePracticalExam}
+            onJumpToAdditionalWeek={() => setTab('additional')}
+            onJumpToCertification={() => setTab('certification')}
+          />
         )}
 
-        {/* Tab 2: Scientific Supervisor Visit */}
+        {tab === 'additional' && metrics.needsAdditionalWeek && (
+          <AdditionalWeekPanel
+            program={program}
+            metrics={metrics}
+            roleView={roleView}
+            onUpdateAdditionalWeek={updateAdditionalWeek}
+            onAddGap={addGap}
+            onUpdateGap={updateGap}
+            onSaveTheoryAttempt2={saveTheoryExam}
+            onSavePracticalAttempt2={savePracticalExam}
+            onOpenReport={() => setShowReports(true)}
+          />
+        )}
+
+        {tab === 'certification' && metrics.isReadyForSales && (
+          <ReadinessCertificatePanel
+            program={program}
+            metrics={metrics}
+            roleView={roleView}
+            onUpdateRecommendations={(text) =>
+              onUpdateProgram({ ...program, postTrainingRecommendations: text })
+            }
+            onToggleIncentiveApproval={(approved) =>
+              onUpdateProgram(
+                { ...program, incentiveApproved: approved },
+                approved ? 'تم اعتماد استحقاق حافز بائع النخبة (400 ريال) إداريًا' : 'تم إلغاء الاعتماد الإداري للحافز'
+              )
+            }
+            onOpenReport={() => setShowReports(true)}
+          />
+        )}
+
         {tab === 'supervisor' && (
-          <SupervisorScientificVisit program={program} onSaveVisit={handleSaveSupervisorVisit} />
+          <SupervisorFollowUpPanel
+            program={program}
+            metrics={metrics}
+            roleView={roleView}
+            onSaveVisit={saveSupervisorVisit}
+          />
         )}
 
-        {/* Tab 3: Interactive Follow-up Log */}
         {tab === 'log' && (
           <FollowUpLogPanel
             program={program}
-            onAddEntry={handleAddFollowUp}
-            onDeleteEntry={handleDeleteFollowUp}
+            onAddEntry={(entry) =>
+              onUpdateProgram(
+                { ...program, followUpLog: [entry, ...program.followUpLog] },
+                'تم حفظ الملاحظة في سجل المتابعة'
+              )
+            }
           />
         )}
       </div>
@@ -711,16 +546,13 @@ export function ProgramDetail({ program, elites, onBack, onUpdateProgram }: Prop
           onChangeElite={handleChangeElite}
         />
       )}
-      {showExtend && (
-        <ExtendProgramModal
+      {showReports && (
+        <ReportsModal15
           program={program}
-          elites={elites}
-          currentScore={score.finalScore}
-          onClose={() => setShowExtend(false)}
-          onConfirmExtend={handleConfirmExtend}
+          metrics={metrics}
+          onClose={() => setShowReports(false)}
         />
       )}
-      {showReport && <FullReportModal program={program} onClose={() => setShowReport(false)} />}
     </div>
   )
 }
